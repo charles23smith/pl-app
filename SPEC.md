@@ -1,0 +1,126 @@
+# LiftLog — Spec
+
+## 1. Scope
+A mobile-first web app for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. All weights are in **lb**.
+
+- **In scope:** the features in §2.
+- **Out of scope:** coach accounts and comments, offline sync, lb/kg toggle, charts, plate calculator, rest timer.
+- **Dependency:** the coach's sheet layout (which tabs and columns hold what) must be known before the Sheets import can be built (Day 3).
+
+## 2. Features
+1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
+2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
+3. **Today screen:** opens on the first unfinished day of the earliest unfinished week.
+4. **Tap-to-log:** enter weight, reps and RPE for a set, and mark it done.
+5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
+6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
+7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +10, bench +5, deadlift +10, accessory +0. Defaults are editable in Settings.
+8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
+
+## 3. Architecture & stack
+```
+React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
+                          └──service account──▶ Google Sheets API
+```
+| Layer | Choice |
+|---|---|
+| Client | `client/`: React + Vite, mobile-first. The Vite dev server forwards `/api` to Express, so client and server share one origin. |
+| Server | `server/`: Node + Express. Zod validates every request; one error middleware formats all errors. |
+| Database | PostgreSQL (local in dev, Neon later) with Drizzle ORM and drizzle-kit migrations. |
+| Auth | Server-side sessions and bcrypt (cost 12). The token is kept in an httpOnly cookie `sid` (`sameSite=lax`, `secure` in production) and stored in the database as a SHA-256 hash. |
+| Google | A service account. Its key stays on the server and is never sent to the client. |
+| Tests | Vitest + Supertest. |
+| Env | `DATABASE_URL`, `PORT`, `NODE_ENV`, `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` |
+
+Business rules (`pickToday`, `computePrefill`) are pure functions with unit tests.
+
+## 4. Data model
+All foreign keys use `ON DELETE CASCADE`. Every query is scoped to the logged-in user (`req.user.id`). Sets have no `user_id` column; their owner comes from `sets → day_exercises → program_days.user_id`.
+
+| Table | Columns | Constraints |
+|---|---|---|
+| `users` | id, email, password_hash, created_at | `UNIQUE(email)`, email stored lowercased |
+| `sessions` | id (SHA-256 of the token), user_id, expires_at | index on user_id |
+| `exercises` | id, user_id, name, category (`bench`\|`squat`\|`deadlift`\|`accessory`), increment_override NULL | `UNIQUE(user_id, name)` |
+| `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
+| `program_days` | id, user_id, week, day, name | `UNIQUE(user_id, week, day)` |
+| `day_exercises` | id, day_id, exercise_id, position | `UNIQUE(day_id, position)`; index on exercise_id |
+| `sets` | id, day_exercise_id, set_no, target_reps, target_rpe, target_pct, weight, reps, rpe, completed_at, sheet_cell | `UNIQUE(day_exercise_id, set_no)` |
+
+Weights, increments, RPE and % values use `numeric`, so 2.5 lb steps are stored exactly.
+
+## 5. API design
+Requests and responses are JSON with camelCase keys. Errors are always `{ "error": string }`. A resource that doesn't exist **or isn't yours** returns `404`. Every route except `/health` and `/auth/register|login|logout` requires a session.
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/health` | — | 200 `{ status }` | — |
+| POST | `/auth/register` | `{ email, password }` | 201 `{ id, email }` + cookie | 400, 409 |
+| POST | `/auth/login` | `{ email, password }` | 200 `{ id, email }` + cookie | 400, 401 |
+| POST | `/auth/logout` | — | 204, cookie cleared | — |
+| GET | `/auth/me` | — | 200 `{ id, email }` | 401 |
+| GET | `/days/today` | — | 200 the day with its exercises and sets, or 204 if none is left | 401 |
+| PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
+| GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
+| GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
+| PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
+| GET | `/sets/:id/prefill` *(Day 3)* | — | 200 `{ weight: number \| null }` | 401, 404 |
+| POST | `/sync/import` *(Day 3)* | — | 200 `{ days, exercises, sets }` (counts) | 401, 502 |
+| POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |
+
+## 6. User flow & UX
+1. **First visit:** Register → Settings → **Import from Sheet** → Today.
+2. **Return visit:** the session cookie is still valid, so the app opens straight to **Today**.
+3. **Log a set:** tap a set row → a bottom sheet opens, pre-filled with the logged value or the prefill → tap a weight chip or use ± → adjust reps/RPE → **Done**. The row is ticked off and the next set is highlighted.
+4. **Day finished:** the next time the app opens, Today moves on to the next day.
+5. **After training:** Settings → **Sync to Sheet** → a "N sets synced" message, or an error with a **Retry** button.
+
+**UX rules:** designed for a 375 px wide screen first, with tap targets of at least 44 px. Logging a set takes 3 taps or fewer in the common case. Saves show on screen immediately and roll back with a toast if they fail. A `401` sends you to Login.
+
+## 7. Edge cases & validation
+**Validation** (Zod, strict: unknown keys → 400)
+| Field | Rule |
+|---|---|
+| email | valid email address, trimmed and lowercased, ≤ 254 chars |
+| password | 8–72 chars (bcrypt ignores anything past 72 bytes) |
+| weight | 0–2000, in steps of 0.5, may be null |
+| reps | whole number, 0–100, may be null |
+| rpe | 1–10, in steps of 0.5, may be null |
+| completed | boolean |
+| PATCH body | at least one field present |
+| category | `bench` \| `squat` \| `deadlift` \| `accessory` |
+| increment | 0–100, in steps of 0.5 |
+| `:id` | positive integer |
+
+**Edge cases**
+| Case | Behaviour |
+|---|---|
+| Program finished, or nothing imported yet | `/days/today` → 204; the client shows "No workout left — import your program". |
+| A day has no sets | It is ignored when choosing Today. |
+| No previous week, or last week's matching set wasn't logged | No prefill; the chips and manual entry still work. |
+| An exercise appears twice in one week | Prefill also matches on day number, so heavy and light days progress separately. |
+| No recent weights yet | Only "Add new weight" is shown. |
+| Completing a set | `completed_at` is set only if it is currently null; editing a finished set keeps its timestamp. |
+| Un-completing a set | `completed_at` is cleared. |
+| Bodyweight exercise | It can be marked done with no weight. |
+| Another user's set or exercise | 404. |
+| Duplicate email | 409, detected from the unique-constraint error rather than a check before inserting. |
+| Wrong email or wrong password | 401 with the same message for both. |
+| Expired session | 401, and the session row is deleted. |
+| Re-running import | Updates the existing rows (no duplicates) and never overwrites logged weight, reps, RPE or completion. |
+| Push with nothing logged | 200 `{ updated: 0 }`. |
+| Google API error | 502; safe to retry, because a push only writes logged values. |
+
+## 8. Definition of done
+**Every feature:** it works as described in §2, has validation and error cases covered, its tests pass, and it is committed.
+
+**Every API endpoint:** its Zod schema rejects bad input and it returns the status codes in §5.
+
+**MVP:**
+- [ ] All §5 endpoints are implemented and covered by integration tests (the auth flow; 400/401/404/409; users can't reach each other's data).
+- [ ] `pickToday` and `computePrefill` have unit tests.
+- [ ] Migrations are committed, and the seed (2 weeks × 3 days, week 1 fully logged) runs on an empty database.
+- [ ] A full seeded workout can be logged on a 375 px viewport.
+- [ ] Import → log → push works end to end on a **copy** of the coach's sheet.
+- [ ] No secrets are committed, and `.env.example` is up to date.
+- [ ] The README covers setup, running, testing and the key decisions.
