@@ -4,7 +4,8 @@
 A mobile-first **installable web app (PWA)** for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. It is added to the phone's home screen and opens full-screen with its own icon, like a native app, with no browser bar. All weights are in **lb**.
 
 - **In scope:** the features in §2.
-- **Out of scope:** App Store / Play Store distribution, a native app (React Native / Expo), push notifications, offline logging and sync, coach accounts and comments, lb/kg toggle, charts, plate calculator, rest timer.
+- **Future (after the assessment):** rebuild `client/` as a native app in **Expo (React Native)**, reusing the same backend, database and API unchanged. To keep that possible, all business rules stay on the server, and the API must not assume a browser. A native app may need an `Authorization: Bearer` token as well as the session cookie; that will be decided when the app is ported.
+- **Out of scope:** App Store / Play Store distribution, push notifications, offline logging and sync, coach accounts and comments, lb/kg toggle, charts, plate calculator, rest timer.
 - **Dependency:** the coach's sheet layout (which tabs and columns hold what) must be known before the Sheets import can be built (Day 3).
 
 ## 2. Features
