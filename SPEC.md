@@ -1,10 +1,10 @@
 # LiftLog — Spec
 
 ## 1. Scope
-A mobile-first web app for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. All weights are in **lb**.
+A mobile-first **installable web app (PWA)** for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. It is added to the phone's home screen and opens full-screen with its own icon, like a native app, with no browser bar. All weights are in **lb**.
 
 - **In scope:** the features in §2.
-- **Out of scope:** coach accounts and comments, offline sync, lb/kg toggle, charts, plate calculator, rest timer.
+- **Out of scope:** App Store / Play Store distribution, a native app (React Native / Expo), push notifications, offline logging and sync, coach accounts and comments, lb/kg toggle, charts, plate calculator, rest timer.
 - **Dependency:** the coach's sheet layout (which tabs and columns hold what) must be known before the Sheets import can be built (Day 3).
 
 ## 2. Features
@@ -16,6 +16,7 @@ A mobile-first web app for one athlete to log powerlifting training and sync the
 6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
 7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +10, bench +5, deadlift +10, accessory +0. Defaults are editable in Settings.
 8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
+9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the LiftLog icon, name, theme colour and splash screen, and no browser address bar.
 
 ## 3. Architecture & stack
 ```
@@ -25,6 +26,8 @@ React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
 | Layer | Choice |
 |---|---|
 | Client | `client/`: React + Vite, mobile-first. The Vite dev server forwards `/api` to Express, so client and server share one origin. |
+| PWA | `vite-plugin-pwa` generates the web app manifest (`display: standalone`, name, icons at 192 and 512 px, theme colour) and a service worker that caches the app shell only, never API responses. iOS also gets an `apple-touch-icon` and its status-bar meta tag. |
+| Hosting | Installing a PWA requires HTTPS (localhost is exempt), so testing on a real phone needs a deployed HTTPS URL or an HTTPS tunnel. The client and the API are served from one site. |
 | Server | `server/`: Node + Express. Zod validates every request; one error middleware formats all errors. |
 | Database | PostgreSQL (local in dev, Neon later) with Drizzle ORM and drizzle-kit migrations. |
 | Auth | Server-side sessions and bcrypt (cost 12). The token is kept in an httpOnly cookie `sid` (`sameSite=lax`, `secure` in production) and stored in the database as a SHA-256 hash. |
@@ -69,13 +72,14 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |
 
 ## 6. User flow & UX
+0. **Install:** open the URL on the phone → Android: the **Install app** prompt; iPhone: Safari **Share → Add to Home Screen** → launch from the home-screen icon.
 1. **First visit:** Register → Settings → **Import from Sheet** → Today.
 2. **Return visit:** the session cookie is still valid, so the app opens straight to **Today**.
 3. **Log a set:** tap a set row → a bottom sheet opens, pre-filled with the logged value or the prefill → tap a weight chip or use ± → adjust reps/RPE → **Done**. The row is ticked off and the next set is highlighted.
 4. **Day finished:** the next time the app opens, Today moves on to the next day.
 5. **After training:** Settings → **Sync to Sheet** → a "N sets synced" message, or an error with a **Retry** button.
 
-**UX rules:** designed for a 375 px wide screen first, with tap targets of at least 44 px. Logging a set takes 3 taps or fewer in the common case. Saves show on screen immediately and roll back with a toast if they fail. A `401` sends you to Login.
+**UX rules:** designed for a 375 px wide screen first, with tap targets of at least 44 px. It must feel like an app, not a web page: no browser bar; content kept clear of the notch and home indicator (`viewport-fit=cover` + `env(safe-area-inset-*)`); no pinch-zoom or pull-to-refresh bounce; no text highlighting when buttons are tapped; inputs at least 16 px so iOS doesn't zoom in on focus. Logging a set takes 3 taps or fewer in the common case. Saves show on screen immediately and roll back with a toast if they fail. A `401` sends you to Login.
 
 ## 7. Edge cases & validation
 **Validation** (Zod, strict: unknown keys → 400)
@@ -110,6 +114,10 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | Re-running import | Updates the existing rows (no duplicates) and never overwrites logged weight, reps, RPE or completion. |
 | Push with nothing logged | 200 `{ updated: 0 }`. |
 | Google API error | 502; safe to retry, because a push only writes logged values. |
+| Phone is offline | The app shell still opens from the cache. API calls fail, and a "You're offline" banner is shown; no data is queued (offline sync is out of scope). |
+| A new version is deployed | The service worker picks up the update and the next launch runs the new version. Cached API data can't go stale, because API responses are never cached. |
+| iPhone shows no install prompt | Expected: iOS has no automatic install prompt. The app shows a one-time "Share → Add to Home Screen" hint in Safari, and never shows it once running installed. |
+| The installed app is a separate context from the browser | On iOS, the installed app does not share the Safari login, so you log in once inside the installed app. |
 
 ## 8. Definition of done
 **Every feature:** it works as described in §2, has validation and error cases covered, its tests pass, and it is committed.
@@ -121,6 +129,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 - [ ] `pickToday` and `computePrefill` have unit tests.
 - [ ] Migrations are committed, and the seed (2 weeks × 3 days, week 1 fully logged) runs on an empty database.
 - [ ] A full seeded workout can be logged on a 375 px viewport.
+- [ ] The app installs from an HTTPS URL on both an iPhone and an Android phone, and launches full-screen from its home-screen icon with no browser bar.
+- [ ] Chrome DevTools → Application → Manifest reports no installability errors.
 - [ ] Import → log → push works end to end on a **copy** of the coach's sheet.
 - [ ] No secrets are committed, and `.env.example` is up to date.
 - [ ] The README covers setup, running, testing and the key decisions.
