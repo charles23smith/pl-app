@@ -1,4 +1,4 @@
-# LiftLog — Spec
+# pl-app — Spec
 
 ## 1. Scope
 A mobile-first **installable web app (PWA)** for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. It is added to the phone's home screen and opens full-screen with its own icon, like a native app, with no browser bar. All weights are in **lb**.
@@ -17,7 +17,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
 7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +10, bench +5, deadlift +10, accessory +0. Defaults are editable in Settings.
 8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
-9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the LiftLog icon, name, theme colour and splash screen, and no browser address bar.
+9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the pl-app icon, name, theme colour and splash screen, and no browser address bar.
 
 ## 3. Architecture & stack
 ```
