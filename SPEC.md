@@ -11,7 +11,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 ## 2. Features
 1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
 2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
-3. **Today screen:** opens on the first unfinished day of the earliest unfinished week.
+3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program.
 4. **Tap-to-log:** enter weight, reps and RPE for a set, and mark it done.
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
@@ -39,7 +39,9 @@ React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
 Business rules (`pickToday`, `computePrefill`) are pure functions with unit tests.
 
 ## 4. Data model
-All foreign keys use `ON DELETE CASCADE`. Every query is scoped to the logged-in user (`req.user.id`). Sets have no `user_id` column; their owner comes from `sets → day_exercises → program_days.user_id`.
+All foreign keys use `ON DELETE CASCADE`. Every query is scoped to the logged-in user (`req.user.id`). Sets have no `user_id` column; their owner comes from `sets → day_exercises → program_days → programs.user_id`.
+
+Each training block from the coach is its own **program**, so importing a new block never overwrites old weeks or their logged sets. The current program is the user's most recently created one.
 
 | Table | Columns | Constraints |
 |---|---|---|
@@ -47,11 +49,12 @@ All foreign keys use `ON DELETE CASCADE`. Every query is scoped to the logged-in
 | `sessions` | id (SHA-256 of the token), user_id, expires_at | index on user_id |
 | `exercises` | id, user_id, name, category (`bench`\|`squat`\|`deadlift`\|`accessory`), increment_override NULL | `UNIQUE(user_id, name)` |
 | `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
-| `program_days` | id, user_id, week, day, name | `UNIQUE(user_id, week, day)` |
+| `programs` | id, user_id, name, created_at | index on user_id |
+| `program_days` | id, program_id, week, day, name | `UNIQUE(program_id, week, day)` |
 | `day_exercises` | id, day_id, exercise_id, position | `UNIQUE(day_id, position)`; index on exercise_id |
 | `sets` | id, day_exercise_id, set_no, target_reps, target_rpe, target_pct, weight, reps, rpe, completed_at, sheet_cell | `UNIQUE(day_exercise_id, set_no)` |
 
-Weights, increments, RPE and % values use `numeric`, so 2.5 lb steps are stored exactly.
+Weights, increments, RPE and % values use `numeric`, so 2.5 lb steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
 
 ## 5. API design
 Requests and responses are JSON with camelCase keys. Errors are always `{ "error": string }`. A resource that doesn't exist **or isn't yours** returns `404`. Every route except `/health` and `/auth/register|login|logout` requires a session.
