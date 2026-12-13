@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Secrets and local settings (keep the example file)
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
