@@ -13,7 +13,7 @@ function App() {
 
   return (
     <main>
-      <h1>LiftLog</h1>
+      <h1>pl-app</h1>
       <p>Server: {status}</p>
     </main>
   )
