@@ -239,17 +239,14 @@ function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWee
     }));
 }
 
-// Consecutive rows with the same exercise are one exercise with more sets:
-// "Comp Deadlift (Ascending)" 1x1, "Comp Deadlift" 1x4, "Comp Deadlift" 2x4 → Comp Deadlift, sets 1–4.
+// One exercise per sheet row, exactly as the coach laid it out (#55). A top set and its back-off sets are
+// separate rows ("Comp Deadlift" 1x1@8, then "Comp Deadlift" 2x4@-14%), so they stay separate: each row
+// has its own Weight, RPE and Notes cells, which is what logging and writing back work with.
 function toExercises(day: DraftDay, state: "past" | "current" | "future", problems: SheetProblem[]): ImportedExercise[] {
   const exercises: ImportedExercise[] = [];
   for (const row of day.rows) {
-    let exercise = exercises.at(-1);
-    if (!exercise || !sameName(exercise.name, row.name)) {
-      exercise = { name: row.name, note: null, comments: [], loggedText: [], sets: [] };
-      exercises.push(exercise);
-    }
-    if (row.note && !exercise.note) exercise.note = row.note;
+    const exercise: ImportedExercise = { name: row.name, note: row.note, comments: [], loggedText: [], sets: [] };
+    exercises.push(exercise);
     if (row.comment) exercise.comments.push(row.comment);
 
     const done = state === "past" || (state === "current" && row.hasLog);
@@ -259,7 +256,7 @@ function toExercises(day: DraftDay, state: "past" | "current" | "future", proble
 
     for (let i = 0; i < count; i++) {
       exercise.sets.push({
-        setNo: exercise.sets.length + 1,
+        setNo: i + 1,
         prescription: row.prescriptionText,
         repsMin: row.prescription.repsMin,
         repsMax: row.prescription.repsMax,
@@ -299,7 +296,6 @@ function readLogged(
 
 // ---- Helpers ----
 
-const sameName = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ") === b.toLowerCase().replace(/\s+/g, " ");
 
 function bracketNote(name: string): string | null {
   const notes = [...name.matchAll(/\(([^)]*)\)?|\[([^\]]*)\]?/g)].map((m) => (m[1] ?? m[2] ?? "").trim()).filter(Boolean);

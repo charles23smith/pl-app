@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
-import { patchNotes } from '../api/dayExercises'
-import { patchSet, type SetChanges } from '../api/sets'
-import type { Day, WorkoutSet } from '../api/types'
-import { findSet, replaceExercise, replaceSet } from './daySets'
+import { saveRow as saveRowApi } from '../api/dayExercises'
+import type { Day, DayExercise } from '../api/types'
+import { findExercise, replaceExercise } from './daySets'
+import type { SetSave } from './rowForm'
 
 // Every state the Today screen can be in. One union instead of separate isLoading/error/data flags,
 // so impossible combinations (e.g. loading AND error) can't happen.
@@ -56,6 +56,9 @@ export function useToday(onUnauthorized: () => void) {
     })
   }
 
+  // The banner under the day's title: a save or a step to another day that didn't work.
+  const [actionError, setActionError] = useState<string | null>(null)
+
   // Stepping to another day. The day on screen stays until the next one arrives (no "Loading" flash).
   // A newer step cancels an older one, so tapping quickly can't leave you on the wrong day.
   const [navigating, setNavigating] = useState(false)
@@ -78,65 +81,43 @@ export function useToday(onUnauthorized: () => void) {
     })
   }
 
-  // Optimistic save: show the change at once, send it, then either keep the server's version
-  // or put the old value back and explain why. Only the one set is touched, so other edits are safe.
-  const [actionError, setActionError] = useState<string | null>(null)
-
-  const saveSet = async (setId: number, changes: SetChanges) => {
+  // Optimistic save of one row (#55): show the change at once, send it, then either keep the server's
+  // version or put the old row back and explain why. Only that row is touched, so other edits are safe.
+  const saveRow = async (dayExerciseId: number, sets: SetSave[], notes?: string | null) => {
     if (state.status !== 'ready') return
-    const found = findSet(state.day, setId)
-    if (!found) return
-    const previous = found.set
-    const optimistic: WorkoutSet = { ...previous, ...changes }
+    const previous = findExercise(state.day, dayExerciseId)
+    if (!previous) return
+    const bySetId = new Map(sets.map((s) => [s.id, s]))
+    const optimistic: DayExercise = {
+      ...previous,
+      notes: notes === undefined ? previous.notes : notes,
+      sets: previous.sets.map((s) => {
+        const change = bySetId.get(s.id)
+        return change ? { ...s, ...change } : s
+      }),
+    }
 
-    // Swap in `next` only if the set still holds `expected`: if the user saved this set again
-    // meanwhile, that newer value wins and this older response is ignored.
-    const swap = (expected: WorkoutSet, next: WorkoutSet) =>
+    // Swap in `next` only if the row still holds `expected`: if the user saved this row again
+    // meanwhile, that newer version wins and this older response is ignored.
+    const swap = (expected: DayExercise, next: DayExercise) =>
       setState((current) =>
         current.status === 'ready'
-          ? { ...current, day: replaceSet(current.day, setId, (s) => (s === expected ? next : s)) }
+          ? { ...current, day: replaceExercise(current.day, dayExerciseId, (e) => (e === expected ? next : e)) }
           : current,
       )
 
     setActionError(null)
     swap(previous, optimistic) // 1. update the screen immediately
     try {
-      const saved = await patchSet(setId, changes) // 2. tell the server
-      swap(optimistic, saved) // 3a. use exactly what the server stored
+      const saved = await saveRowApi(dayExerciseId, notes === undefined ? { sets } : { sets, notes }) // 2. tell the server
+      swap(optimistic, { ...optimistic, notes: saved.notes, sets: saved.sets }) // 3a. use exactly what the server stored
     } catch (err) {
       swap(optimistic, previous) // 3b. undo
       if (err instanceof ApiError && err.status === 401) return onUnauthorized()
       const reason = err instanceof ApiError ? err.message : "Can't reach the server"
-      setActionError(`Couldn't save ${found.exercise.name} set ${previous.setNo}: ${reason}. Your change was undone.`)
+      setActionError(`Couldn't save ${previous.name}: ${reason}. Your change was undone.`)
     }
   }
 
-  // Notes on an exercise, saved from the set sheet. Optimistic like a set: shown at once, put back with
-  // an explanation if the server says no.
-  const saveNotes = async (dayExerciseId: number, notes: string | null) => {
-    if (state.status !== 'ready') return
-    const exercise = state.day.exercises.find((e) => e.dayExerciseId === dayExerciseId)
-    if (!exercise) return
-    const previous = exercise.notes
-    const setNotes = (expected: string | null, next: string | null) =>
-      setState((current) =>
-        current.status === 'ready'
-          ? { ...current, day: replaceExercise(current.day, dayExerciseId, (e) => (e.notes === expected ? { ...e, notes: next } : e)) }
-          : current,
-      )
-
-    setActionError(null)
-    setNotes(previous, notes)
-    try {
-      const saved = await patchNotes(dayExerciseId, notes)
-      setNotes(notes, saved.notes) // the server trims: use exactly what it stored
-    } catch (err) {
-      setNotes(notes, previous)
-      if (err instanceof ApiError && err.status === 401) return onUnauthorized()
-      const reason = err instanceof ApiError ? err.message : "Can't reach the server"
-      setActionError(`Couldn't save the notes for ${exercise.name}: ${reason}. Your change was undone.`)
-    }
-  }
-
-  return { state, reload, showDay, navigating, saveSet, saveNotes, actionError, dismissActionError: () => setActionError(null) }
+  return { state, reload, showDay, navigating, saveRow, actionError, dismissActionError: () => setActionError(null) }
 }

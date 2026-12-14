@@ -74,6 +74,7 @@
 }
 
 .set-sheet__fields input,
+.weight-picker__sets input,
 .weight-picker__stepper input {
   box-sizing: border-box;
   width: 100%;
@@ -91,6 +92,7 @@
 }
 
 .set-sheet__fields input:focus,
+.weight-picker__sets input:focus,
 .weight-picker__stepper input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -102,9 +104,39 @@
   margin-bottom: var(--space-4);
 }
 
+/* The label, and "Different weight per set" on the right */
+.weight-picker__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.weight-picker__mode {
+  flex: none;
+  margin-right: calc(-1 * var(--space-2)); /* line the text up with the fields' right edge */
+  font-size: var(--text-sm);
+}
+
+/* One box per set, as many to a line as fit */
+.weight-picker__sets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.weight-picker__sets label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 .weight-picker__label {
   display: block;
-  margin-bottom: var(--space-1);
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
