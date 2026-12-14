@@ -1,7 +1,71 @@
+import { useCallback, useEffect, useState } from 'react'
+import './app.css'
+import { getMe, logout, type User } from './auth/authApi'
+import { LoginScreen } from './auth/LoginScreen'
 import { TodayScreen } from './today/TodayScreen'
 
+type AuthState =
+  | { status: 'checking' } // asking the server whether the session cookie is still valid
+  | { status: 'logged-out'; notice?: string }
+  | { status: 'logged-in'; user: User }
+
 function App() {
-  return <TodayScreen />
+  const [auth, setAuth] = useState<AuthState>({ status: 'checking' })
+
+  // On start: a valid session cookie skips the Login screen (works for the installed PWA too).
+  useEffect(() => {
+    let cancelled = false
+    getMe()
+      .then((user) => {
+        if (!cancelled) setAuth(user ? { status: 'logged-in', user } : { status: 'logged-out' })
+      })
+      .catch(() => {
+        if (!cancelled) setAuth({ status: 'logged-out', notice: "Can't reach the server. Check your connection." })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Any later 401 (e.g. the session expired) lands back on the Login screen with an explanation.
+  // useCallback keeps the same function between renders, so screens can safely depend on it.
+  const handleSessionExpired = useCallback(() => {
+    setAuth({ status: 'logged-out', notice: 'Your session has expired. Please log in again.' })
+  }, [])
+
+  async function handleSignOut() {
+    try {
+      await logout() // deletes the session on the server and clears the cookie
+    } finally {
+      // Even if the request fails, leave the logged-in UI; the next request would get a 401 anyway.
+      setAuth({ status: 'logged-out' })
+    }
+  }
+
+  switch (auth.status) {
+    case 'checking':
+      return (
+        <p className="app-checking" role="status" aria-busy="true">
+          Loading…
+        </p>
+      )
+    case 'logged-out':
+      return (
+        <LoginScreen notice={auth.notice} onLoggedIn={(user) => setAuth({ status: 'logged-in', user })} />
+      )
+    case 'logged-in':
+      return (
+        <>
+          <header className="app-bar">
+            <span className="app-bar__user">{auth.user.email}</span>
+            <button type="button" className="link-button" onClick={handleSignOut}>
+              Sign out
+            </button>
+          </header>
+          <TodayScreen onUnauthorized={handleSessionExpired} />
+        </>
+      )
+  }
 }
 
 export default App
