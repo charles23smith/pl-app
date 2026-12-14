@@ -82,3 +82,16 @@ export const progressionBody = z.strictObject({
 // Types for route handlers, inferred from the schemas (no duplicate type definitions).
 export type RegisterBody = z.infer<typeof registerBody>;
 export type PatchSet = z.infer<typeof patchSetBody>;
+
+// ---- Day exercises ----
+
+// Notes on one exercise for the day. Trimmed; empty means "no notes" (null), so clearing works.
+// Same 2000-character cap as the database check.
+export const patchDayExerciseBody = z.strictObject({
+  notes: z
+    .string({ error: "notes must be text or null" })
+    .trim()
+    .max(2000, "Notes must be at most 2000 characters")
+    .transform((s) => s || null)
+    .nullable(),
+});

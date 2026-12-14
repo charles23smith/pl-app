@@ -1,27 +1,35 @@
-import { eq } from "drizzle-orm";
-import { Router } from "express";
+import { and, desc, eq } from "drizzle-orm";
+import { type Request, Router } from "express";
 import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
 import { db } from "../db/index.js";
-import { exercises } from "../db/schema.js";
+import { categoryEnum, exercises, programs } from "../db/schema.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
 import { googleAccessToken } from "../sheets/googleAccess.js";
 import { buildPreview } from "../sheets/preview.js";
+import { resolveCategories } from "../sheets/importCategories.js";
+import { saveImport } from "../sheets/saveImport.js";
 import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js";
 
-// Choosing the program spreadsheet (#44). Mounted at /sheets, behind requireAuth.
+// Importing the program from Google Sheets (#44). Mounted at /sheets, behind requireAuth.
 //
-//   GET /sheets/picker → what Google's file picker needs in the browser
-//   GET /sheets/:id    → the spreadsheet's name and tabs (one tab per training block), and which tab
-//                        to open on (the newest block)
-//   GET /sheets/:id/tabs/:tabId/preview → that block parsed into weeks → days → exercises → sets, with a
-//                        category per exercise and the cells that couldn't be read. Saves nothing.
+//   GET  /sheets/picker → what Google's file picker needs in the browser
+//   GET  /sheets/:id    → the spreadsheet's name and tabs (one tab per training block), and which tab
+//                         to open on (the newest block)
+//   GET  /sheets/:id/tabs/:tabId/preview → that block parsed into weeks → days → exercises → sets, with
+//                         a category per exercise and the cells that couldn't be read. Saves nothing.
+//   POST /sheets/:id/tabs/:tabId/import { categories } → reads and parses the block again, and saves it
+//                         as a new program with the chosen categories.
 
 // Google's spreadsheet ids are long URL-safe strings; anything else never reaches Google.
 const spreadsheetId = z.string().regex(/^[A-Za-z0-9_-]{20,200}$/);
 const params = z.strictObject({ spreadsheetId });
-const previewParams = z.strictObject({ spreadsheetId, tabId: z.coerce.number().int().min(0) });
+const tabParams = z.strictObject({ spreadsheetId, tabId: z.coerce.number().int().min(0) });
+// Category per exercise name, as chosen on the preview. Only changed or chosen ones need to be sent.
+const importBody = z.strictObject({
+  categories: z.record(z.string().min(1).max(200), z.enum(categoryEnum.enumValues)).default({}),
+});
 
 export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsApi) {
   const router = Router();
@@ -59,10 +67,11 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
     });
   });
 
-  // GET, not POST: it only reads. The tab is named by its id, which survives the tab being renamed.
-  router.get("/:spreadsheetId/tabs/:tabId/preview", async (req, res) => {
+  // Reads the chosen tab and parses it. Shared by preview and import: the import reads the sheet again
+  // rather than trusting a program sent by the browser, so only what's really in the sheet is saved.
+  async function readBlock(req: Request) {
     const { config } = requirePicker();
-    const parsed = previewParams.safeParse(req.params);
+    const parsed = tabParams.safeParse(req.params);
     if (!parsed.success) throw new HttpError(400, "That isn't a Google spreadsheet tab.");
     const user = currentUser(req);
 
@@ -79,8 +88,38 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
     if (preview.weeks.length === 0) {
       throw new HttpError(422, `Nothing to import in "${tab.title}": ${preview.problems[0]?.message ?? "no weeks found."}`);
     }
+    return { user, spreadsheet, tab, preview };
+  }
 
-    res.json({ spreadsheet: { id: spreadsheet.id, title: spreadsheet.title }, tab: { id: tab.id, title: tab.title }, ...preview });
+  // GET, not POST: it only reads. The tab is named by its id, which survives the tab being renamed.
+  router.get("/:spreadsheetId/tabs/:tabId/preview", async (req, res) => {
+    const { user, spreadsheet, tab, preview } = await readBlock(req);
+    // Importing the same block again starts a fresh copy: say so before it happens.
+    const [previous] = await db
+      .select({ importedAt: programs.createdAt })
+      .from(programs)
+      .where(and(eq(programs.userId, user.id), eq(programs.spreadsheetId, spreadsheet.id), eq(programs.sheetTabId, tab.id)))
+      .orderBy(desc(programs.createdAt))
+      .limit(1);
+
+    res.json({
+      spreadsheet: { id: spreadsheet.id, title: spreadsheet.title },
+      tab: { id: tab.id, title: tab.title },
+      previousImport: previous ?? null,
+      ...preview,
+    });
+  });
+
+  router.post("/:spreadsheetId/tabs/:tabId/import", async (req, res) => {
+    const body = importBody.safeParse(req.body ?? {});
+    if (!body.success) throw new HttpError(400, "Categories must be squat, bench, deadlift or accessory.");
+    const { user, spreadsheet, tab, preview } = await readBlock(req);
+
+    const resolved = resolveCategories(preview, body.data.categories);
+    if (!resolved.ok) throw new HttpError(resolved.status, resolved.message);
+
+    const source = { spreadsheetId: spreadsheet.id, tabId: tab.id, tabTitle: tab.title };
+    res.status(201).json(await saveImport(user.id, source, preview, resolved));
   });
 
   return router;

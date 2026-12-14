@@ -43,10 +43,25 @@ export type PreviewExercise = { name: string; category: Category | null; matched
 export type ProgramPreview = {
   spreadsheet: { id: string; title: string }
   tab: { id: number; title: string }
+  previousImport: { importedAt: string } | null // this block was imported before
   weeks: PreviewWeek[]
   skipped: { label: string; cell: string }[]
   problems: SheetProblem[]
   exercises: PreviewExercise[]
+}
+
+export type ImportResult = { programId: number; weeks: number; days: number; exercises: number; sets: number; doneSets: number }
+
+// Saves the block as a new program. The server reads the sheet again; only the categories are sent.
+export async function importBlock(
+  spreadsheetId: string,
+  tabId: number,
+  categories: Record<string, Category>,
+): Promise<ImportResult> {
+  return (await apiFetch<ImportResult>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/import`, {
+    method: 'POST',
+    body: JSON.stringify({ categories }),
+  }))!
 }
 
 export async function getPreview(spreadsheetId: string, tabId: number): Promise<ProgramPreview> {

@@ -11,6 +11,14 @@ export function findSet(day: Day, setId: number): { exercise: DayExercise; set: 
   return null
 }
 
+// Returns a new day with one exercise replaced by update(currentExercise).
+export function replaceExercise(day: Day, dayExerciseId: number, update: (current: DayExercise) => DayExercise): Day {
+  return {
+    ...day,
+    exercises: day.exercises.map((e) => (e.dayExerciseId === dayExerciseId ? update(e) : e)),
+  }
+}
+
 // Returns a new day with one set replaced by update(currentSet). Unchanged parts are reused as-is.
 export function replaceSet(day: Day, setId: number, update: (current: WorkoutSet) => WorkoutSet): Day {
   return {

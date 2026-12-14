@@ -94,6 +94,45 @@ describe("weeks", () => {
   });
 });
 
+describe("blocks that aren't called \"Week N\"", () => {
+  // The real sheet starts with a "Deload" block: Sunday rest, one training day, Tuesday rest.
+  function withDeload(): string[][] {
+    const grid: string[][] = [
+      ["lmk if you want the week to start on wednesday"],
+      ["Deload", "Prescribed", "Weight", "RPE", "Notes"],
+      ["Sunday"],
+      ["Rest"],
+      [],
+      ["Monday(1st SQ/1stBP)", "*if you want the week to start on wednesday, run this day on monday"],
+      ["Low Bar Squat", "1x6@5"],
+      ["Comp Bench", "3x6@-10%"],
+      [],
+      ["Tuesday"],
+      ["Rest"],
+    ];
+    block(grid, 5, "Week 1"); // right next to it: no scratch column in between
+    return grid;
+  }
+
+  it("a heading with \"Prescribed\" next to it starts a block, even with one training day", () => {
+    const result = parseProgram(withDeload());
+    expect(result.weeks.map((w) => [w.week, w.label, w.cell, w.days.length])).toEqual([
+      [1, "Deload", "A2", 1],
+      [2, "Week 1", "F2", 3],
+    ]);
+    expect(result.weeks[0].days[0]).toMatchObject({
+      day: 1,
+      name: "Monday(1st SQ/1stBP)",
+      note: "*if you want the week to start on wednesday, run this day on monday",
+    });
+    expect(result.problems).toEqual([]);
+  });
+
+  it("the previous block's Notes header next to the following block isn't mistaken for a heading", () => {
+    expect(parseProgram(withDeload()).weeks.map((w) => w.label)).not.toContain("Notes");
+  });
+});
+
 describe("days", () => {
   it("are the training days in sheet order; the rest day is left out", () => {
     expect(week(1).days.map((d) => [d.day, d.name])).toEqual([

@@ -49,10 +49,10 @@ Each training block from the coach is its own **program**, so importing a new bl
 | `sessions` | id (SHA-256 of the token), user_id, expires_at | index on user_id |
 | `exercises` | id, user_id, name, category (`bench`\|`squat`\|`deadlift`\|`accessory`), increment_override NULL | `UNIQUE(user_id, name)` |
 | `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
-| `programs` | id, user_id, name, created_at | index on user_id |
-| `program_days` | id, program_id, week, day, name | `UNIQUE(program_id, week, day)` |
-| `day_exercises` | id, day_id, exercise_id, position | `UNIQUE(day_id, position)`; index on exercise_id |
-| `sets` | id, day_exercise_id, set_no, target_reps, target_rpe, target_pct, weight, reps, rpe, completed_at, sheet_cell | `UNIQUE(day_exercise_id, set_no)` |
+| `programs` | id, user_id, name, created_at, spreadsheet_id NULL, sheet_tab_id NULL, sheet_tab_title NULL, keyword_misses NULL, category_corrections NULL | index on user_id |
+| `program_days` | id, program_id, week, day, name, note NULL (the coach's note on the day) | `UNIQUE(program_id, week, day)` |
+| `day_exercises` | id, day_id, exercise_id, position, coach_note NULL (bracketed text in the sheet), notes NULL (the athlete's, editable; the sheet's Notes column), logged_text NULL (logged cells that weren't numbers) | `UNIQUE(day_id, position)`; index on exercise_id; notes ≤ 2000 chars |
+| `sets` | id, day_exercise_id, set_no, prescription NULL (as written), target_reps, target_reps_max, target_rpe, target_rpe_max, target_pct, weight, reps, rpe, completed_at, sheet_cell (the row's Weight cell, e.g. `C14`) | `UNIQUE(day_exercise_id, set_no)`; max ≥ min |
 
 Weights, increments, RPE and % values use `numeric`, so 2.5 kg and 0.5 kg steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
 
@@ -71,7 +71,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/auth/google` | — | 302 to Google (sets a 10-min `state`/PKCE cookie) | 302 `/?login_error=…` |
 | GET | `/auth/google/callback` | `?code&state` from Google | 302 `/` + `sid` cookie | 302 `/?login_error=google_cancelled\|failed\|unverified\|conflict\|unavailable` |
 | GET | `/days/today` | — | 200 the day with its exercises and sets; 204 if every set is done | 401, 404 (no program) |
-| PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
+| PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
+| PATCH | `/day-exercises/:id` | `{ notes: string \| null }` | 200 `{ dayExerciseId, notes }` (trimmed; blank → null) | 400, 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
 | GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
 | PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
@@ -79,7 +80,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/sheets/:spreadsheetId` | — | 200 `{ id, title, tabs: [{ id, title }], defaultTabId }`: visible tabs in tab-bar order; the default is the first one (the coach adds the newest block on the left) | 400, 401, 403, 404 (not picked or deleted), 502, 503 |
 | GET | `/sheets/:spreadsheetId/tabs/:tabId/preview` | — | 200 the block parsed (saves nothing): `{ spreadsheet, tab, weeks: [{ week, label, cell, days: [{ day, name, note, exercises: [{ name, note, comments, loggedText, sets }] }] }], skipped, problems: [{ cell, where, message }], exercises: [{ name, category, matched, saved }] }` | 400, 401, 403, 404, 422 (no weeks in the tab), 502, 503 |
 | GET | `/sets/:id/prefill` *(Day 3)* | — | 200 `{ weight: number \| null }` | 401, 404 |
-| POST | `/sync/import` *(Day 3)* | — | 200 `{ days, exercises, sets }` (counts) | 401, 502 |
+| POST | `/sheets/:spreadsheetId/tabs/:tabId/import` | `{ categories: { [exerciseName]: category } }` | 201 `{ programId, weeks, days, exercises, sets, doneSets }`: the block read again and saved as a new program in one transaction | 400 (a category missing or invalid), 401, 403, 404, 409 (the sheet changed since the preview), 422, 502, 503 |
 | POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |
 
 ## 6. User flow & UX
@@ -101,7 +102,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | weight | 0–2000, in steps of 0.5, may be null |
 | reps | whole number, 0–100, may be null |
 | rpe | 1–10, in steps of 0.5, may be null |
-| completed | boolean |
+| completed | boolean |
+| notes | text ≤ 2000 chars, trimmed, blank → null; or null |
 | PATCH body | at least one field present |
 | category | `bench` \| `squat` \| `deadlift` \| `accessory` |
 | increment | 0–100, in steps of 0.5 |
@@ -123,7 +125,10 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | Duplicate email | 409, detected from the unique-constraint error rather than a check before inserting. |
 | Wrong email or wrong password | 401 with the same message for both. |
 | Expired session | 401, and the session row is deleted. |
-| Re-running import | Updates the existing rows (no duplicates) and never overwrites logged weight, reps, RPE or completion. |
+| Re-running import | Creates a new program (the newest is current); the old one and everything logged in it are kept. The preview warns that the block was imported before. |
+| Importing a block partway through | Results already logged in the sheet are imported: every day before the last logged day is done; on that day only the logged rows. |
+| A logged cell that isn't numbers ("3 plates 25 10 5") | The sets are done without a weight; the text is kept and shown on Today. |
+| A competition lift that doesn't say which ("Comp Stance RDL") | Import is blocked until a category is chosen. |
 | Push with nothing logged | 200 `{ updated: 0 }`. |
 | Google API error | 502; safe to retry, because a push only writes logged values. |
 | Phone is offline | The app shell still opens from the cache. API calls fail, and a "You're offline" banner is shown; no data is queued (offline sync is out of scope). |

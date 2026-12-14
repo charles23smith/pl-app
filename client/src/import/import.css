@@ -220,3 +220,16 @@
   color: var(--done);
   font-size: var(--text-sm);
 }
+
+.preview__footer {
+  position: sticky;
+  bottom: 0;
+  margin: var(--space-4) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--surface-raised);
+}
+
+.preview__footer p {
+  margin: 0 0 var(--space-2);
+}

@@ -1,0 +1,125 @@
+import { eq } from "drizzle-orm";
+import { db } from "../db/index.js";
+import { dayExercises, exercises, programDays, programs, sets } from "../db/schema.js";
+import type { Category } from "../defaults.js";
+import type { ResolvedCategories } from "./importCategories.js";
+import type { ProgramPreview } from "./preview.js";
+
+// Saving a previewed block (#44): one new program, so older blocks and everything logged in them are kept.
+
+export type ImportSource = { spreadsheetId: string; tabId: number; tabTitle: string };
+
+export type ImportResult = { programId: number; weeks: number; days: number; exercises: number; sets: number; doneSets: number };
+
+// Everything in ONE transaction: a failure halfway leaves no half-imported program behind.
+// Rows are inserted a level at a time (all days, then all exercises, then all sets): 4 inserts, not 100s.
+export async function saveImport(
+  userId: number,
+  source: ImportSource,
+  preview: ProgramPreview,
+  resolved: Extract<ResolvedCategories, { ok: true }>,
+): Promise<ImportResult> {
+  const now = new Date();
+
+  return db.transaction(async (tx) => {
+    // 1. Exercises: reuse the user's own (matched by name, any case), create the new ones.
+    //    A category changed in the preview is saved on the exercise: it's the user's decision.
+    const existing = await tx
+      .select({ id: exercises.id, name: exercises.name, category: exercises.category })
+      .from(exercises)
+      .where(eq(exercises.userId, userId));
+    const exerciseIds = new Map<string, number>();
+    const toCreate: { userId: number; name: string; category: Category }[] = [];
+    for (const e of preview.exercises) {
+      const key = e.name.toLowerCase();
+      const category = resolved.byName.get(key)!;
+      const found = existing.find((x) => x.name.toLowerCase() === key);
+      if (!found) {
+        toCreate.push({ userId, name: e.name, category });
+        continue;
+      }
+      exerciseIds.set(key, found.id);
+      if (found.category !== category) await tx.update(exercises).set({ category }).where(eq(exercises.id, found.id));
+    }
+    if (toCreate.length > 0) {
+      const created = await tx.insert(exercises).values(toCreate).returning({ id: exercises.id, name: exercises.name });
+      for (const c of created) exerciseIds.set(c.name.toLowerCase(), c.id);
+    }
+
+    // 2. The program, named after the tab.
+    const [program] = await tx
+      .insert(programs)
+      .values({
+        userId,
+        name: source.tabTitle,
+        spreadsheetId: source.spreadsheetId,
+        sheetTabId: source.tabId,
+        sheetTabTitle: source.tabTitle,
+        keywordMisses: resolved.keywordMisses,
+        categoryCorrections: resolved.categoryCorrections,
+      })
+      .returning({ id: programs.id });
+
+    // 3. Days. Returned rows are matched back by (week, day), never by position in the result.
+    const days = preview.weeks.flatMap((w) => w.days.map((d) => ({ week: w.week, ...d })));
+    const dayRows = await tx
+      .insert(programDays)
+      .values(days.map((d) => ({ programId: program.id, week: d.week, day: d.day, name: d.name, note: d.note })))
+      .returning({ id: programDays.id, week: programDays.week, day: programDays.day });
+    const dayId = (week: number, day: number) => dayRows.find((r) => r.week === week && r.day === day)!.id;
+
+    // 4. The exercises of each day, in sheet order.
+    const slots = days.flatMap((d) =>
+      d.exercises.map((e, i) => ({ dayId: dayId(d.week, d.day), position: i + 1, exercise: e })),
+    );
+    const slotRows = await tx
+      .insert(dayExercises)
+      .values(
+        slots.map((s) => ({
+          dayId: s.dayId,
+          exerciseId: exerciseIds.get(s.exercise.name.toLowerCase())!,
+          position: s.position,
+          coachNote: s.exercise.note,
+          notes: joined(s.exercise.comments, " · ")?.slice(0, NOTES_MAX) ?? null,
+          loggedText: joined(s.exercise.loggedText, "; "),
+        })),
+      )
+      .returning({ id: dayExercises.id, dayId: dayExercises.dayId, position: dayExercises.position });
+    const slotId = (day: number, position: number) => slotRows.find((r) => r.dayId === day && r.position === position)!.id;
+
+    // 5. Sets, with what's already logged in the sheet.
+    const setRows = slots.flatMap((s) =>
+      s.exercise.sets.map((set) => ({
+        dayExerciseId: slotId(s.dayId, s.position),
+        setNo: set.setNo,
+        prescription: set.prescription,
+        targetReps: set.repsMin,
+        targetRepsMax: set.repsMax,
+        targetRpe: set.rpeMin,
+        targetRpeMax: set.rpeMax,
+        weight: set.weight,
+        rpe: set.rpe,
+        completedAt: set.done ? now : null,
+        sheetCell: set.cell,
+      })),
+    );
+    await tx.insert(sets).values(setRows);
+
+    return {
+      programId: program.id,
+      weeks: preview.weeks.length,
+      days: days.length,
+      exercises: preview.exercises.length,
+      sets: setRows.length,
+      doneSets: setRows.filter((s) => s.completedAt !== null).length,
+    };
+  });
+}
+
+// Notes are capped in the database too (see schema.ts); a longer Notes cell is cut, not refused.
+export const NOTES_MAX = 2000;
+
+// Merged rows each had their own Notes cell: kept together, in row order.
+function joined(parts: string[], separator: string): string | null {
+  return parts.length > 0 ? parts.join(separator) : null;
+}
