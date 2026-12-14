@@ -1,34 +1,76 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
 import { dayExercises, exercises, programDays, programs, sets } from "../db/schema.js";
-import { pickToday } from "../domain/today.js";
+import { type DaySummary, dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
+import { idParam } from "../schemas.js";
 import { type SetRow, setColumns, toSetResponse } from "./setShape.js";
 
 // Mounted behind requireAuth in app.ts.
 export const daysRouter = Router();
+
+// Every day response also carries previousDayId / nextDayId (null at either end of the program) and
+// todayId (the day /today would open; null once every set is done), so the client can step through days.
 
 // GET /days/today
 //   200 → today's day with its exercises and sets
 //   204 → the user has a program, but every set is done
 //   404 → the user has no program yet
 daysRouter.get("/today", async (req, res) => {
-  const user = currentUser(req);
+  const programId = await currentProgramId(currentUser(req).id);
+  const summaries = await daySummaries(programId);
+  const todayId = pickToday(summaries);
+  if (todayId === null) {
+    res.status(204).end();
+    return;
+  }
+  res.json(await dayResponse(todayId, summaries));
+});
 
-  // 1. Current program = the user's most recently created one. Scoping by user id here is what keeps
-  //    every later query to this user's data (they only use ids that came from this program).
+// GET /days/last → the current program's last day, to look back once the program is complete.
+//   404 → no program yet, or a program with no sets
+// Declared before /:id so "last" isn't read as an id.
+daysRouter.get("/last", async (req, res) => {
+  const programId = await currentProgramId(currentUser(req).id);
+  const summaries = await daySummaries(programId);
+  const lastId = lastDay(summaries);
+  if (lastId === null) throw new HttpError(404, "This program has no sets.");
+  res.json(await dayResponse(lastId, summaries));
+});
+
+// GET /days/:id → any training day of one of the user's programs, logged or not.
+//   404 → no such day, someone else's, or a day with no sets
+daysRouter.get("/:id", async (req, res) => {
+  const { id } = idParam.parse(req.params);
+  // Ownership is part of the query: another user's day looks exactly like a missing one.
+  const [owned] = await db
+    .select({ programId: programDays.programId })
+    .from(programDays)
+    .innerJoin(programs, eq(programs.id, programDays.programId))
+    .where(and(eq(programDays.id, id), eq(programs.userId, currentUser(req).id)));
+  if (!owned) throw new HttpError(404, "Day not found");
+  // Neighbours come from the day's own program, so stepping never jumps into another block.
+  res.json(await dayResponse(id, await daySummaries(owned.programId)));
+});
+
+// Current program = the user's most recently created one. Scoping by user id here is what keeps
+// every later query to this user's data (they only use ids that came from this program).
+async function currentProgramId(userId: number): Promise<number> {
   const [program] = await db
     .select({ id: programs.id })
     .from(programs)
-    .where(eq(programs.userId, user.id))
+    .where(eq(programs.userId, userId))
     .orderBy(desc(programs.createdAt), desc(programs.id))
     .limit(1);
   if (!program) throw new HttpError(404, "No program found. Import your program first.");
+  return program.id;
+}
 
-  // 2. One row per day with how many sets it has and how many are unfinished.
-  const summaries = await db
+// One row per day of the program with how many sets it has and how many are unfinished.
+function daySummaries(programId: number): Promise<DaySummary[]> {
+  return db
     .select({
       id: programDays.id,
       week: programDays.week,
@@ -39,17 +81,16 @@ daysRouter.get("/today", async (req, res) => {
     .from(programDays)
     .leftJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
     .leftJoin(sets, eq(sets.dayExerciseId, dayExercises.id))
-    .where(eq(programDays.programId, program.id))
+    .where(eq(programDays.programId, programId))
     .groupBy(programDays.id);
+}
 
-  // 3. Apply the business rule.
-  const todayId = pickToday(summaries);
-  if (todayId === null) {
-    res.status(204).end();
-    return;
-  }
+// The whole day plus where it sits in the program. `summaries` must be this day's program.
+async function dayResponse(dayId: number, summaries: DaySummary[]) {
+  const neighbours = dayNeighbours(summaries, dayId);
+  if (!neighbours) throw new HttpError(404, "Day not found"); // a day with no sets: nothing to show
 
-  // 4. Load the whole day in ONE query (not one query per exercise), already in display order.
+  // Load the whole day in ONE query (not one query per exercise), already in display order.
   const rows = await db
     .select({
       day: { id: programDays.id, week: programDays.week, day: programDays.day, name: programDays.name, note: programDays.note },
@@ -65,11 +106,11 @@ daysRouter.get("/today", async (req, res) => {
     .innerJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
     .innerJoin(exercises, eq(exercises.id, dayExercises.exerciseId))
     .leftJoin(sets, eq(sets.dayExerciseId, dayExercises.id))
-    .where(eq(programDays.id, todayId))
+    .where(eq(programDays.id, dayId))
     .orderBy(asc(dayExercises.position), asc(sets.setNo));
 
-  res.json(toDayResponse(rows));
-});
+  return { ...toDayResponse(rows), ...neighbours, todayId: pickToday(summaries) };
+}
 
 type Row = {
   day: { id: number; week: number; day: number; name: string; note: string | null };

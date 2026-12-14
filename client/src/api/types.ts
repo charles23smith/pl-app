@@ -36,4 +36,7 @@ export type Day = {
   name: string;
   note: string | null; // the coach's note on the day
   exercises: DayExercise[];
+  previousDayId: number | null; // null on the program's first day
+  nextDayId: number | null; // null on its last day
+  todayId: number | null; // the day Today opens on; null once every set is done
 };

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Day, DayExercise, WorkoutSet } from '../api/types'
 import { formatLogged, formatTarget } from './format'
-import type { TodayState } from './useToday'
+import type { DayTarget, TodayState } from './useToday'
 import './today.css'
 
 type Props = {
@@ -9,11 +9,13 @@ type Props = {
   onRetry: () => void
   onImport: () => void
   onSelectSet: (setId: number) => void // tap a set → open the logging sheet
-  saveError: string | null
-  onDismissSaveError: () => void
+  onShowDay: (target: DayTarget) => void // step to another day
+  navigating: boolean // a step to another day is on its way
+  actionError: string | null
+  onDismissActionError: () => void
 }
 
-type DayActions = Pick<Props, 'onSelectSet' | 'saveError' | 'onDismissSaveError'>
+type DayActions = Pick<Props, 'onSelectSet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
 export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
@@ -43,6 +45,11 @@ export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
         <StatusMessage
           title="Program complete"
           body="Every set in this block is logged. Import your next block when it's ready."
+          action={
+            <button type="button" className="button" onClick={() => actions.onShowDay('last')}>
+              Look back at the last day
+            </button>
+          }
         />
       )
     case 'error':
@@ -72,26 +79,38 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
   )
 }
 
-function DayView({ day, onSelectSet, saveError, onDismissSaveError }: { day: Day } & DayActions) {
+function DayView({ day, onSelectSet, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
 
   return (
     <main className="today">
-      <header className="today-header">
-        <p className="today-eyebrow">
-          Week {day.week} · Day {day.day}
-        </p>
-        <h1>{day.name}</h1>
+      <header className="today-header" aria-busy={navigating}>
+        <nav className="day-nav" aria-label="Days">
+          <DayArrow label="Previous day" symbol="‹" dayId={day.previousDayId} onShowDay={onShowDay} />
+          {/* Announced when it changes, so a screen reader hears which day it moved to */}
+          <div className="day-nav__title" aria-live="polite">
+            <p className="today-eyebrow">
+              Week {day.week} · Day {day.day}
+            </p>
+            <h1>{day.name}</h1>
+          </div>
+          <DayArrow label="Next day" symbol="›" dayId={day.nextDayId} onShowDay={onShowDay} />
+        </nav>
+        {day.todayId !== null && day.id !== day.todayId && (
+          <button type="button" className="link-button day-nav__today" onClick={() => onShowDay('today')}>
+            Back to today
+          </button>
+        )}
         {day.note && <p className="today-note">{day.note}</p>}
         <p className="today-progress">
           {done} of {allSets.length} sets done
         </p>
       </header>
-      {saveError && (
+      {actionError && (
         <div className="save-error" role="alert">
-          <p>{saveError}</p>
-          <button type="button" className="link-button" onClick={onDismissSaveError}>
+          <p>{actionError}</p>
+          <button type="button" className="link-button" onClick={onDismissActionError}>
             Dismiss
           </button>
         </div>
@@ -100,6 +119,22 @@ function DayView({ day, onSelectSet, saveError, onDismissSaveError }: { day: Day
         <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectSet={onSelectSet} />
       ))}
     </main>
+  )
+}
+
+// At either end of the program the arrow stays focusable but does nothing (aria-disabled, not disabled),
+// so keyboard focus isn't lost when you step onto the first or last day.
+function DayArrow({ label, symbol, dayId, onShowDay }: { label: string; symbol: string; dayId: number | null; onShowDay: (target: DayTarget) => void }) {
+  return (
+    <button
+      type="button"
+      className="day-nav__arrow"
+      aria-label={label}
+      aria-disabled={dayId === null}
+      onClick={() => dayId !== null && onShowDay(dayId)}
+    >
+      <span aria-hidden="true">{symbol}</span>
+    </button>
   )
 }
 
