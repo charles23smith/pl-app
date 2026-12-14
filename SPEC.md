@@ -77,6 +77,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
 | GET | `/sheets/picker` | — | 200 `{ accessToken, apiKey, appId }` for Google's file picker (short-lived token; the refresh token never leaves the server) | 401, 403 (no Google access: sign in with Google), 502, 503 (not set up) |
 | GET | `/sheets/:spreadsheetId` | — | 200 `{ id, title, tabs: [{ id, title }], defaultTabId }`: visible tabs in tab-bar order; the default is the first one (the coach adds the newest block on the left) | 400, 401, 403, 404 (not picked or deleted), 502, 503 |
+| GET | `/sheets/:spreadsheetId/tabs/:tabId/preview` | — | 200 the block parsed (saves nothing): `{ spreadsheet, tab, weeks: [{ week, label, cell, days: [{ day, name, note, exercises: [{ name, note, comments, loggedText, sets }] }] }], skipped, problems: [{ cell, where, message }], exercises: [{ name, category, matched, saved }] }` | 400, 401, 403, 404, 422 (no weeks in the tab), 502, 503 |
 | GET | `/sets/:id/prefill` *(Day 3)* | — | 200 `{ weight: number \| null }` | 401, 404 |
 | POST | `/sync/import` *(Day 3)* | — | 200 `{ days, exercises, sets }` (counts) | 401, 502 |
 | POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |

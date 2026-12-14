@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
+
+// Every prescription form in the coach's real sheet (#44).
+describe("parsePrescription", () => {
+  it.each([
+    ["3x10@9", 3, 10, 10, 9, 9, "9"],
+    ["1x4@5", 1, 4, 4, 5, 5, "5"],
+    ["3x4@5-6", 3, 4, 4, 5, 6, "5-6"],
+    ["3x8@7-8", 3, 8, 8, 7, 8, "7-8"],
+    ["1x6@6-6.5", 1, 6, 6, 6, 6.5, "6-6.5"],
+    ["2x8-10@9", 2, 8, 10, 9, 9, "9"],
+    ["2x4@-14%", 2, 4, 4, null, null, "-14%"],
+    ["2x7@-10% of rep set", 2, 7, 7, null, null, "-10% of rep set"],
+    ["1x6@-12.5% of rep set", 1, 6, 6, null, null, "-12.5% of rep set"],
+    ["1x1@+10-15kg of top", 1, 1, 1, null, null, "+10-15kg of top"],
+    ["1x1@10kg more than top", 1, 1, 1, null, null, "10kg more than top"],
+    ["1x1@115-127.5kg", 1, 1, 1, null, null, "115-127.5kg"],
+    ["2x4@155kg-185", 2, 4, 4, null, null, "155kg-185"],
+    ["1x4-5@120kg", 1, 4, 5, null, null, "120kg"],
+    ["1x3@170kg", 1, 3, 3, null, null, "170kg"],
+    ["1x1@go up", 1, 1, 1, null, null, "go up"],
+    ["1x1@same weight as top", 1, 1, 1, null, null, "same weight as top"],
+    ["3x12@9", 3, 12, 12, 9, 9, "9"],
+  ])("%s", (text, sets, repsMin, repsMax, rpeMin, rpeMax, intensity) => {
+    expect(parsePrescription(text)).toEqual({ sets, repsMin, repsMax, rpeMin, rpeMax, intensity });
+  });
+
+  it("tolerates spaces, a capital X, ×, and no @", () => {
+    expect(parsePrescription(" 3 X 10 @ 9 ")).toMatchObject({ sets: 3, repsMin: 10, rpeMin: 9 });
+    expect(parsePrescription("3×10@9")).toMatchObject({ sets: 3, repsMin: 10 });
+    expect(parsePrescription("3x10")).toEqual({ sets: 3, repsMin: 10, repsMax: 10, rpeMin: null, rpeMax: null, intensity: null });
+  });
+
+  it("an RPE outside 1–10 is not an RPE", () => {
+    expect(parsePrescription("3x10@12")).toMatchObject({ rpeMin: null, intensity: "12" });
+    expect(parsePrescription("3x10@6-5")).toMatchObject({ rpeMin: null, intensity: "6-5" }); // backwards range
+  });
+
+  it.each(["", "Rest", "2x?@6", "x10@9", "3x@9", "0x5@8", "3x10-8@9", "25x5@8", "AMRAP@9"])(
+    "%j isn't a prescription",
+    (text) => {
+      expect(parsePrescription(text)).toBeNull();
+    },
+  );
+});
+
+describe("parseLoggedWeights", () => {
+  const values = (...v: (number | null)[]) => ({ kind: "values", values: v });
+
+  it.each([
+    ["240", 1, values(240)],
+    ["227.5", 2, values(227.5, 227.5)],
+    ["225/245/245", 3, values(225, 245, 245)],
+    ["212-225-225", 3, values(212, 225, 225)],
+    ["190/190", 2, values(190, 190)],
+    ["150 / 170 / 180", 3, values(150, 170, 180)],
+    ["130 all sets", 3, values(130, 130, 130)],
+    ["120kg", 2, values(120, 120)],
+    ["59/53/53 (kg)", 3, values(59, 53, 53)],
+    ["", 2, values(null, null)],
+  ])("%j for %i sets", (text, sets, expected) => {
+    expect(parseLoggedWeights(text, sets)).toEqual(expected);
+  });
+
+  it.each([
+    ["3 plates 25 10 5", 3],
+    ["4 plates", 3],
+    ["3plates/ 3plates + 25", 2],
+    ["8/8/2007", 3], // a date Google made out of "8/8/7": 2007 kg isn't a weight
+    ["190/190", 3], // two numbers for three sets: which set got which?
+    ["100/110/120", 2],
+    ["225 lb", 1], // never converted silently
+    ["101.3", 1], // not a 0.5 kg step
+  ])("%j for %i sets is unreadable", (text, sets) => {
+    expect(parseLoggedWeights(text, sets)).toEqual({ kind: "unreadable" });
+  });
+
+  it.each(["N/A", "n/a", "skip", "skipped", "-", "x"])("%j means the row was skipped", (text) => {
+    expect(parseLoggedWeights(text, 2)).toEqual({ kind: "skipped" });
+  });
+});
+
+describe("parseLoggedRpe", () => {
+  it("one number → every set", () => {
+    expect(parseLoggedRpe("6", 3)).toEqual({ kind: "values", values: [6, 6, 6] });
+  });
+
+  it("a range → the higher end for every set", () => {
+    expect(parseLoggedRpe("6-6.5", 2)).toEqual({ kind: "values", values: [6.5, 6.5] });
+    expect(parseLoggedRpe("5 - 6", 1)).toEqual({ kind: "values", values: [6] });
+  });
+
+  it("one per set", () => {
+    expect(parseLoggedRpe("6/7/7", 3)).toEqual({ kind: "values", values: [6, 7, 7] });
+  });
+
+  it.each(["13/12/11", "6/7", "11", "6.3", "felt easy"])("%j for 3 sets is unreadable", (text) => {
+    expect(parseLoggedRpe(text, 3)).toEqual({ kind: "unreadable" });
+  });
+
+  it("N/A means skipped, empty means nothing logged", () => {
+    expect(parseLoggedRpe("N/A", 1)).toEqual({ kind: "skipped" });
+    expect(parseLoggedRpe("", 2)).toEqual({ kind: "values", values: [null, null] });
+  });
+});

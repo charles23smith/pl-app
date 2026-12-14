@@ -1,25 +1,48 @@
 import { useState } from 'react'
 import { ApiError } from '../api/client'
+import type { Category } from '../api/types'
 import { GOOGLE_SIGN_IN_URL } from '../auth/googleSignIn'
 import { pickSpreadsheet } from './googlePicker'
-import { getPickerConfig, getSpreadsheet, NEEDS_GOOGLE_STATUS, type SpreadsheetInfo } from './importApi'
+import {
+  getPickerConfig,
+  getPreview,
+  getSpreadsheet,
+  NEEDS_GOOGLE_STATUS,
+  type ProgramPreview,
+  type SpreadsheetInfo,
+} from './importApi'
+import { ImportPreview } from './ImportPreview'
 import './import.css'
+
+type Chosen = { sheet: SpreadsheetInfo; tabId: number }
 
 type ImportState =
   | { status: 'idle' }
   | { status: 'busy'; message: string }
-  | { status: 'chosen'; sheet: SpreadsheetInfo; tabId: number }
-  | { status: 'error'; message: string; needsGoogle: boolean }
+  | ({ status: 'chosen' } & Chosen)
+  | ({ status: 'preview'; preview: ProgramPreview; categories: Record<string, Category | null> } & Chosen)
+  | { status: 'error'; message: string; needsGoogle: boolean; retry: () => void; back: Chosen | null }
 
 type Props = {
   onBack: () => void
   onUnauthorized: () => void // 401: the app session expired
 }
 
-// Step 1 of importing (#44): choose the spreadsheet, then the tab (one tab = one training block).
-// It opens on the newest block; the preview and saving come next.
+// Importing (#44): choose the spreadsheet → choose the block (tab, newest first) → preview it.
+// Saving the previewed block comes next.
 export function ImportScreen({ onBack, onUnauthorized }: Props) {
   const [state, setState] = useState<ImportState>({ status: 'idle' })
+
+  function fail(err: unknown, retry: () => void, back: Chosen | null) {
+    if (err instanceof ApiError && err.status === 401) return onUnauthorized()
+    setState({
+      status: 'error',
+      message: err instanceof Error && err.message ? err.message : 'Something went wrong. Try again.',
+      needsGoogle: err instanceof ApiError && err.status === NEEDS_GOOGLE_STATUS,
+      retry,
+      back,
+    })
+  }
 
   async function chooseSpreadsheet() {
     const before = state
@@ -32,23 +55,43 @@ export function ImportScreen({ onBack, onUnauthorized }: Props) {
       const sheet = await getSpreadsheet(file.id)
       setState({ status: 'chosen', sheet, tabId: sheet.defaultTabId })
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return onUnauthorized()
-      setState({
-        status: 'error',
-        message: err instanceof Error && err.message ? err.message : 'Something went wrong. Try again.',
-        needsGoogle: err instanceof ApiError && err.status === NEEDS_GOOGLE_STATUS,
-      })
+      fail(err, chooseSpreadsheet, null)
+    }
+  }
+
+  async function previewBlock({ sheet, tabId }: Chosen) {
+    const tab = sheet.tabs.find((t) => t.id === tabId)
+    try {
+      setState({ status: 'busy', message: `Reading “${tab?.title ?? 'the block'}”…` })
+      const preview = await getPreview(sheet.id, tabId)
+      // Start from the guesses; null (a competition lift that doesn't say which) has to be chosen.
+      const categories = Object.fromEntries(preview.exercises.map((e) => [e.name, e.category]))
+      setState({ status: 'preview', sheet, tabId, preview, categories })
+    } catch (err) {
+      fail(err, () => previewBlock({ sheet, tabId }), { sheet, tabId })
     }
   }
 
   return (
     <main className="import">
-      <button type="button" className="link-button import__back" onClick={onBack}>
-        ‹ Today
-      </button>
-      <h1>Import program</h1>
+      {state.status === 'preview' ? (
+        <button
+          type="button"
+          className="link-button import__back"
+          onClick={() => setState({ status: 'chosen', sheet: state.sheet, tabId: state.tabId })}
+        >
+          ‹ Change block
+        </button>
+      ) : (
+        <button type="button" className="link-button import__back" onClick={onBack}>
+          ‹ Today
+        </button>
+      )}
+      <h1>{state.status === 'preview' ? state.preview.tab.title : 'Import program'}</h1>
       <p className="import__intro">
-        Choose the Google Sheets spreadsheet your program is in. Each tab is one training block.
+        {state.status === 'preview'
+          ? `From “${state.preview.spreadsheet.title}”. Nothing is saved yet: check it looks right.`
+          : 'Choose the Google Sheets spreadsheet your program is in. Each tab is one training block.'}
       </p>
 
       {state.status === 'idle' && (
@@ -71,8 +114,17 @@ export function ImportScreen({ onBack, onUnauthorized }: Props) {
               Sign in with Google
             </a>
           ) : (
-            <button type="button" className="button import__primary" onClick={chooseSpreadsheet}>
+            <button type="button" className="button import__primary" onClick={state.retry}>
               Try again
+            </button>
+          )}
+          {state.back && (
+            <button
+              type="button"
+              className="link-button import__change"
+              onClick={() => state.back && setState({ status: 'chosen', ...state.back })}
+            >
+              Choose another block
             </button>
           )}
         </div>
@@ -101,10 +153,23 @@ export function ImportScreen({ onBack, onUnauthorized }: Props) {
             ))}
           </select>
 
+          <button type="button" className="button import__primary import__next" onClick={() => previewBlock(state)}>
+            Preview import
+          </button>
           <button type="button" className="link-button import__change" onClick={chooseSpreadsheet}>
             Choose a different spreadsheet
           </button>
         </section>
+      )}
+
+      {state.status === 'preview' && (
+        <ImportPreview
+          preview={state.preview}
+          categories={state.categories}
+          onCategoryChange={(name, category) =>
+            setState({ ...state, categories: { ...state.categories, [name]: category } })
+          }
+        />
       )}
     </main>
   )

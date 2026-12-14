@@ -1,0 +1,270 @@
+import { describe, expect, it } from "vitest";
+import { a1, type ImportedWeek, parseProgram } from "./parseProgram.js";
+
+// A hand-made tab in the coach's layout (#44): weeks side by side, scratch notes between them, a
+// block marked "Ignore this week", a rest day, a day heading with a note, and messy logged cells.
+
+type Log = [weight?: string, rpe?: string, notes?: string];
+
+function block(grid: string[][], col: number, label: string, logs: Record<number, Log> = {}, ignore = false) {
+  const put = (row: number, c: number, value: string) => {
+    while (grid.length <= row) grid.push([]);
+    grid[row][c] = value;
+  };
+  if (ignore) put(0, col, "Ignore this week");
+  const rows: (string[] | null)[] = [
+    [label, "Prescribed", "Weight", "RPE", "Notes"], // row 2
+    ["Wednesday (1st DL/3rd BP)"], // 3
+    ["Comp Deadlift (Ascending)", "1x1@10kg more than top"], // 4
+    ["Comp Deadlift", "1x4@5"], // 5
+    ["Comp Deadlift", "2x4@-14%"], // 6
+    ["Belt Squat (Make it squatty)", "3x8@7-8"], // 7
+    ["TBar Row", "3x10@9"], // 8
+    null, // 9
+    ["Thursday"], // 10
+    ["Comp Bench", "2x1@6"], // 11
+    ["Machine Press", "3x8@9"], // 12
+    ["Preacher Curl Machine", "3x10@9"], // 13
+    null, // 14
+    ["Sunday"], // 15
+    ["Rest"], // 16
+    null, // 17
+    ["Saturday (2nd DL/4th BP)", "*lmk if you'd rather do ascending DL on this day"], // 18
+    ["Wedge Deadlifts", "1x6@5"], // 19
+    ["Stiff Leg Deadlift", "2x5@6"], // 20
+  ];
+  rows.forEach((cells, i) => {
+    const row = i + 1;
+    cells?.forEach((value, c) => put(row, col + c, value));
+    const log = logs[row + 1]; // keyed by the sheet's row number
+    if (log) log.forEach((value, c) => value !== undefined && put(row, col + 2 + c, value));
+  });
+}
+
+function realisticTab(): string[][] {
+  const grid: string[][] = [];
+  // Week 1 (A–E): fully done; Preacher Curl left blank (skipped).
+  block(grid, 0, "Week 1", {
+    4: ["240", "6"], 5: ["195", "5"], 6: ["205/205"], 7: ["150/150/150"], 8: ["3 plates 25 10 5"],
+    11: ["125/110", "6-6.5", "wrist wraps helped"], 12: ["225/245/245"],
+    19: ["205", "6"], 20: ["170 all sets"],
+  });
+  // Scratch notes between blocks (G): not part of any week.
+  grid[2][6] = "Game look at acc";
+  grid[3][6] = "4 week block";
+  grid[5][6] = "week 4 secondary comes before week 4 primary";
+  // An abandoned first attempt at week 1 (I–M): skipped, even though it has logs.
+  block(grid, 8, "Week 1", { 4: ["230", "7"] }, true);
+  // Week 2 (O–S): Wednesday done; Thursday started (only Comp Bench logged).
+  block(grid, 14, "Week 2", { 4: ["245"], 5: ["200"], 6: ["210", "N/A"], 7: ["155"], 8: ["120"], 11: ["127.5", "6"] });
+  // Week 3 (U–Y): nothing logged yet.
+  block(grid, 20, "Week 3");
+  return grid;
+}
+
+const parsed = parseProgram(realisticTab());
+const week = (n: number) => parsed.weeks.find((w) => w.week === n) as ImportedWeek;
+const exercise = (w: number, d: number, name: string) =>
+  week(w).days.find((x) => x.day === d)!.exercises.find((e) => e.name === name)!;
+
+describe("weeks", () => {
+  it("are read left to right, skipping the ignored block, and numbered by position", () => {
+    expect(parsed.weeks.map((w) => [w.week, w.label, w.cell])).toEqual([
+      [1, "Week 1", "A2"],
+      [2, "Week 2", "O2"],
+      [3, "Week 3", "U2"],
+    ]);
+    expect(parsed.skipped).toEqual([{ label: "Week 1", cell: "I2" }]);
+  });
+
+  it("scratch notes between blocks are ignored, even one that starts with \"week 4\"", () => {
+    const names = parsed.weeks.flatMap((w) => w.days.flatMap((d) => d.exercises.map((e) => e.name)));
+    expect(names).not.toContain("Game look at acc");
+    expect(parsed.weeks).toHaveLength(3);
+  });
+
+  it("'Ignore this week' in the heading itself also skips the block", () => {
+    const grid: string[][] = [];
+    block(grid, 0, "Week 1");
+    grid[1][0] = "Week 1 (ignore)";
+    block(grid, 6, "Week 1");
+    const result = parseProgram(grid);
+    expect(result.skipped.map((s) => s.cell)).toEqual(["A2"]);
+    expect(result.weeks.map((w) => w.cell)).toEqual(["G2"]);
+  });
+});
+
+describe("days", () => {
+  it("are the training days in sheet order; the rest day is left out", () => {
+    expect(week(1).days.map((d) => [d.day, d.name])).toEqual([
+      [1, "Wednesday (1st DL/3rd BP)"],
+      [2, "Thursday"],
+      [3, "Saturday (2nd DL/4th BP)"],
+    ]);
+  });
+
+  it("keep the coach's note from the heading row", () => {
+    expect(week(1).days[2].note).toBe("*lmk if you'd rather do ascending DL on this day");
+    expect(week(1).days[0].note).toBeNull();
+  });
+});
+
+describe("exercises and sets", () => {
+  it("consecutive rows of the same exercise become one exercise with all its sets", () => {
+    const dl = exercise(3, 1, "Comp Deadlift");
+    expect(dl.sets.map((s) => [s.setNo, s.prescription])).toEqual([
+      [1, "1x1@10kg more than top"],
+      [2, "1x4@5"],
+      [3, "2x4@-14%"],
+      [4, "2x4@-14%"],
+    ]);
+    expect(week(3).days[0].exercises.map((e) => e.name)).toEqual(["Comp Deadlift", "Belt Squat", "TBar Row"]);
+  });
+
+  it("text in brackets becomes the exercise's note", () => {
+    expect(exercise(3, 1, "Comp Deadlift").note).toBe("Ascending");
+    expect(exercise(3, 1, "Belt Squat").note).toBe("Make it squatty");
+  });
+
+  it("each set gets the reps and RPE ranges of its row", () => {
+    expect(exercise(3, 1, "Belt Squat").sets[0]).toMatchObject({ repsMin: 8, repsMax: 8, rpeMin: 7, rpeMax: 8 });
+    expect(exercise(3, 1, "Comp Deadlift").sets[0]).toMatchObject({ repsMin: 1, rpeMin: null, rpeMax: null });
+  });
+
+  it("each set remembers its row's Weight cell (for writing results back later)", () => {
+    expect(exercise(2, 1, "Comp Deadlift").sets.map((s) => s.cell)).toEqual(["Q4", "Q5", "Q6", "Q6"]);
+    expect(exercise(1, 3, "Stiff Leg Deadlift").sets[0].cell).toBe("C20");
+  });
+});
+
+describe("logged results", () => {
+  it("weights and RPEs are read per set", () => {
+    expect(exercise(1, 1, "Comp Deadlift").sets.map((s) => [s.weight, s.rpe])).toEqual([
+      [240, 6],
+      [195, 5],
+      [205, null],
+      [205, null],
+    ]);
+    expect(exercise(1, 2, "Machine Press").sets.map((s) => s.weight)).toEqual([225, 245, 245]);
+    expect(exercise(1, 2, "Comp Bench").sets.map((s) => [s.weight, s.rpe])).toEqual([
+      [125, 6.5],
+      [110, 6.5],
+    ]);
+    expect(exercise(1, 3, "Stiff Leg Deadlift").sets.map((s) => s.weight)).toEqual([170, 170]);
+  });
+
+  it("the Notes column is kept as written", () => {
+    expect(exercise(1, 2, "Comp Bench").comments).toEqual(["wrist wraps helped"]);
+  });
+
+  it("an unreadable weight: sets done, no weight, text kept, and reported with its cell", () => {
+    const row = exercise(1, 1, "TBar Row");
+    expect(row.sets.every((s) => s.done && s.weight === null)).toBe(true);
+    expect(row.loggedText).toEqual(["3 plates 25 10 5"]);
+    expect(parsed.problems).toContainEqual({
+      cell: "C8",
+      where: "Week 1 › Wednesday (1st DL/3rd BP)",
+      message: expect.stringContaining('"3 plates 25 10 5" isn\'t a weight per set'),
+    });
+  });
+
+  it("N/A is skipped, not reported", () => {
+    expect(exercise(2, 1, "Comp Deadlift").sets[2]).toMatchObject({ done: true, weight: 210, rpe: null });
+    expect(parsed.problems.filter((p) => p.cell.startsWith("R"))).toEqual([]);
+  });
+});
+
+describe("what's already done", () => {
+  const doneIn = (w: number, d: number) =>
+    Object.fromEntries(week(w).days[d - 1].exercises.map((e) => [e.name, e.sets.map((s) => s.done)]));
+
+  it("days before the last logged day are done, even rows left blank (skipped)", () => {
+    expect(doneIn(1, 2)["Preacher Curl Machine"]).toEqual([true, true, true]);
+    expect(doneIn(2, 1)).toEqual({
+      "Comp Deadlift": [true, true, true, true],
+      "Belt Squat": [true, true, true],
+      "TBar Row": [true, true, true],
+    });
+  });
+
+  it("on the last logged day, only the logged rows are done (a session can be half finished)", () => {
+    expect(doneIn(2, 2)).toEqual({
+      "Comp Bench": [true, true],
+      "Machine Press": [false, false, false],
+      "Preacher Curl Machine": [false, false, false],
+    });
+  });
+
+  it("everything after it is not done yet", () => {
+    expect(doneIn(2, 3)["Wedge Deadlifts"]).toEqual([false]);
+    expect(week(3).days.flatMap((d) => d.exercises.flatMap((e) => e.sets)).some((s) => s.done)).toBe(false);
+  });
+
+  it("the ignored block's logs don't count", () => {
+    const onlyIgnoredLogged: string[][] = [];
+    block(onlyIgnoredLogged, 0, "Week 1", { 4: ["230"] }, true);
+    block(onlyIgnoredLogged, 6, "Week 1");
+    const result = parseProgram(onlyIgnoredLogged);
+    expect(result.weeks[0].days.flatMap((d) => d.exercises.flatMap((e) => e.sets)).some((s) => s.done)).toBe(false);
+  });
+
+  it("nothing logged anywhere → nothing done", () => {
+    const grid: string[][] = [];
+    block(grid, 0, "Week 1");
+    expect(parseProgram(grid).weeks[0].days[0].exercises[0].sets[0].done).toBe(false);
+  });
+});
+
+describe("problems", () => {
+  it("a row that isn't sets×reps is reported with its cell and not imported", () => {
+    const grid: string[][] = [];
+    block(grid, 0, "Week 1");
+    grid[11][1] = "2x?@6"; // Machine Press, row 12
+    grid[12][1] = ""; // Preacher Curl, row 13
+    const result = parseProgram(grid);
+    expect(result.problems).toEqual([
+      { cell: "B12", where: "Week 1 › Thursday", message: '"Machine Press": "2x?@6" isn\'t sets×reps (like 3x10@9), so it wasn\'t imported.' },
+      { cell: "B13", where: "Week 1 › Thursday", message: '"Preacher Curl Machine" has no prescription, so it wasn\'t imported.' },
+    ]);
+    expect(result.weeks[0].days[1].exercises.map((e) => e.name)).toEqual(["Comp Bench"]);
+  });
+
+  it("an exercise above the first day heading is reported", () => {
+    const grid: string[][] = [];
+    block(grid, 0, "Week 1");
+    grid[2][0] = "Warm up"; // replaces the Wednesday heading
+    const result = parseProgram(grid);
+    expect(result.problems[0]).toMatchObject({ cell: "A3", message: expect.stringContaining('"Warm up" is above the first day heading') });
+  });
+
+  it("a tab with no weeks says how a week should start", () => {
+    const result = parseProgram([["Some notes"], ["Squat", "3x5@8"]]);
+    expect(result.weeks).toEqual([]);
+    expect(result.problems[0].message).toContain('"Week 1"');
+  });
+
+  it("are listed in sheet order: week blocks left to right, then top to bottom", () => {
+    const grid: string[][] = [];
+    block(grid, 0, "Week 1", { 13: ["8/8/2007"] }); // unreadable weight, Preacher Curl (row 13)
+    block(grid, 6, "Week 2");
+    grid[3][7] = "3x?"; // week 2, Comp Deadlift (row 4): unreadable prescription
+    grid[4][1] = "nope"; // week 1, row 5
+    expect(parseProgram(grid).problems.map((p) => p.cell)).toEqual(["B5", "C13", "H4"]);
+  });
+
+  it("the realistic tab has exactly one problem: the plates-and-numbers weight", () => {
+    expect(parsed.problems.map((p) => p.cell)).toEqual(["C8"]);
+  });
+});
+
+describe("a1", () => {
+  it.each([
+    [0, 0, "A1"],
+    [13, 2, "C14"],
+    [0, 25, "Z1"],
+    [0, 26, "AA1"],
+    [9, 27, "AB10"],
+  ])("row %i col %i → %s", (row, col, ref) => {
+    expect(a1(row, col)).toBe(ref);
+  });
+});
