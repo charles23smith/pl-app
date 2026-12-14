@@ -6,7 +6,8 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently --names server,client --prefix-colors blue,green \"npm run dev -w server\" \"npm run dev -w client\""
+    "dev": "concurrently --names server,client --prefix-colors blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "seed": "npm run seed -w server"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
