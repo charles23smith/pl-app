@@ -25,22 +25,28 @@ export async function fetchToday(signal?: AbortSignal): Promise<TodayState> {
   }
 }
 
-export function useToday() {
+// onUnauthorized: called on a 401 (session expired), so the app can show the Login screen.
+export function useToday(onUnauthorized: () => void) {
   const [state, setState] = useState<TodayState>({ status: 'loading' })
 
   useEffect(() => {
     // Abort on unmount (and on React StrictMode's dev-only double run), so a late response is ignored.
     const controller = new AbortController()
     void fetchToday(controller.signal).then((next) => {
-      if (!controller.signal.aborted) setState(next)
+      if (controller.signal.aborted) return
+      if (next.status === 'logged-out') onUnauthorized()
+      else setState(next)
     })
     return () => controller.abort()
-  }, [])
+  }, [onUnauthorized])
 
   // "Try again": show loading, then fetch. Runs from a click, not inside an effect.
   const reload = () => {
     setState({ status: 'loading' })
-    void fetchToday().then(setState)
+    void fetchToday().then((next) => {
+      if (next.status === 'logged-out') onUnauthorized()
+      else setState(next)
+    })
   }
 
   return { state, reload }
