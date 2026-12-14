@@ -56,6 +56,8 @@ Each training block from the coach is its own **program**, so importing a new bl
 
 Weights, increments, RPE and % values use `numeric`, so 2.5 lb steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
 
+**Recent weights are derived, not stored.** `GET /exercises/:id/recent-weights` queries `sets` on every request (completed sets with a weight, grouped by weight, newest first, max 8) instead of keeping a cache table. A query can never go stale when a set is edited or un-completed, while a cache would need updating on every change. It stays cheap because of the index on `day_exercises.exercise_id`.
+
 ## 5. API design
 Requests and responses are JSON with camelCase keys. Errors are always `{ "error": string }`. A resource that doesn't exist **or isn't yours** returns `404`. Every route except `/health` and `/auth/register|login|logout` requires a session.
 
