@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { categoryEnum } from "./db/schema.js";
 
-// Request validation rules (SPEC.md §7). Use inside a route: `const body = credentialsBody.parse(req.body)`.
+// Request validation rules (SPEC.md §7). Use inside a route: `const body = registerBody.parse(req.body)`.
 // A failed parse throws a ZodError, which the error middleware turns into a 400.
 // strictObject rejects unknown keys, so extra fields like { "isAdmin": true } are a 400 too.
 
@@ -20,19 +20,27 @@ export const categoryParam = z.object({ category });
 
 // ---- Auth ----
 
-export const credentialsBody = z.strictObject({
-  // Trim + lowercase first, then check the format, so " Me@Example.com " is accepted as "me@example.com".
-  email: z
-    .string({ error: "email is required" })
-    .trim()
-    .toLowerCase()
-    .max(254, "Email must be at most 254 characters")
-    .pipe(z.email("Invalid email address")),
+// Trim + lowercase first, then check the format, so " Me@Example.com " is accepted as "me@example.com".
+const email = z
+  .string({ error: "email is required" })
+  .trim()
+  .toLowerCase()
+  .max(254, "Email must be at most 254 characters")
+  .pipe(z.email("Invalid email address"));
+
+export const registerBody = z.strictObject({
+  email,
   password: z
     .string({ error: "password is required" })
     .min(8, "Password must be at least 8 characters")
     // bcrypt silently ignores everything after 72 bytes, so longer passwords would be misleading.
     .refine((p) => Buffer.byteLength(p, "utf8") <= 72, "Password must be at most 72 bytes"),
+});
+
+// Login doesn't re-apply the password rules: if they change later, existing users can still log in.
+export const loginBody = z.strictObject({
+  email,
+  password: z.string({ error: "password is required" }).min(1, "password is required"),
 });
 
 // ---- Sets ----
@@ -72,5 +80,5 @@ export const progressionBody = z.strictObject({
 });
 
 // Types for route handlers, inferred from the schemas (no duplicate type definitions).
-export type Credentials = z.infer<typeof credentialsBody>;
+export type RegisterBody = z.infer<typeof registerBody>;
 export type PatchSet = z.infer<typeof patchSetBody>;
