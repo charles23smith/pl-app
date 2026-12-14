@@ -1,13 +1,17 @@
-/* Native <dialog> styled as a bottom sheet */
+/* Native <dialog> styled as a bottom sheet. It lives in the browser's top layer, outside #root,
+   so it gets the app width itself. */
 .set-sheet {
+  box-sizing: border-box;
   width: 100%;
-  max-width: 40rem;
+  max-width: var(--app-max-width);
+  max-height: 100dvh; /* tall content scrolls inside the sheet; dvh follows the iOS toolbar */
   margin: auto auto 0; /* stick to the bottom, centred on wide screens */
   padding: 0;
   border: none;
-  border-radius: 1.1rem 1.1rem 0 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--surface);
   color: var(--text);
+  overscroll-behavior: contain; /* scrolling the sheet doesn't scroll the page behind it */
 }
 
 .set-sheet::backdrop {
@@ -33,53 +37,55 @@
 .set-sheet__body {
   display: flex;
   flex-direction: column;
-  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); /* clear the home indicator */
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); /* clear the home indicator */
 }
 
 .set-sheet__grabber {
-  width: 2.5rem;
-  height: 0.3rem;
-  margin: 0 auto 0.75rem;
-  border-radius: 999px;
+  width: var(--space-7);
+  height: var(--space-1);
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
 }
 
 .set-sheet h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--text-xl);
+  line-height: 1.25;
 }
 
 .set-sheet__target {
-  margin: 0.25rem 0 1rem;
+  margin: var(--space-1) 0 var(--space-4);
   color: var(--text-muted);
 }
 
 .set-sheet__fields {
   display: grid;
   grid-template-columns: 1fr 1fr; /* reps | RPE (weight has its own picker above) */
-  gap: 0.6rem;
+  gap: var(--space-3);
 }
 
 .set-sheet__fields label {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--space-1);
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .set-sheet__fields input,
 .weight-picker__stepper input {
-  min-height: 52px;
-  width: 100%;
   box-sizing: border-box;
-  padding: 0 0.6rem;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-lg);
+  padding: 0 var(--space-2);
   border: 1px solid var(--surface-raised);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 1.25rem; /* ≥16px, so iOS doesn't zoom; big enough to read mid-workout */
+  font-size: var(--text-xl); /* ≥16px, so iOS doesn't zoom; big enough to read mid-workout */
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -90,34 +96,34 @@
   outline-offset: 1px;
 }
 
-/* ---- Weight picker: [−5] [ weight ] [+5], then recent-weight chips ---- */
+/* ---- Weight picker: [−2.5] [ weight ] [+2.5], then recent-weight chips ---- */
 
 .weight-picker {
-  margin-bottom: 0.9rem;
+  margin-bottom: var(--space-4);
 }
 
 .weight-picker__label {
   display: block;
-  margin-bottom: 0.3rem;
+  margin-bottom: var(--space-1);
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .weight-picker__stepper {
   display: grid;
   grid-template-columns: 4rem 1fr 4rem;
-  gap: 0.6rem;
+  gap: var(--space-3);
 }
 
 .weight-picker__stepper input {
-  font-size: 1.5rem; /* the number you came here to set: biggest thing on the sheet */
+  font-size: var(--text-2xl); /* the number you came here to set: biggest thing on the sheet */
   font-weight: 600;
 }
 
 .weight-picker__step {
-  min-height: 52px;
+  min-height: var(--tap-lg);
   border: none;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text);
   font: inherit;
@@ -126,24 +132,30 @@
   cursor: pointer;
 }
 
-/* One row that scrolls sideways, so up to 8 chips never push the Save button off screen */
+.weight-picker__step:active {
+  filter: brightness(1.2);
+}
+
+/* One row that scrolls sideways on its own (the page never does), so up to 8 chips
+   never push the Save button off screen */
 .weight-picker__chips {
   display: flex;
-  gap: 0.5rem;
-  min-height: 44px; /* no jump when the chips arrive */
-  margin: 0.6rem -1rem 0;
-  padding: 0 1rem;
+  gap: var(--space-2);
+  min-height: var(--tap); /* no jump when the chips arrive */
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+  padding: 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
 .weight-chip {
   flex: none;
   min-width: 3.5rem;
-  min-height: 44px;
-  padding: 0 0.9rem;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
   border: 1px solid var(--surface-raised);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -170,18 +182,18 @@
 }
 
 .set-sheet__error {
-  margin: 0.75rem 0 0;
-  color: #fca5a5;
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
 }
 
 .set-sheet__save {
-  margin-top: 1rem;
-  font-size: 1rem;
+  min-height: var(--tap-lg);
+  margin-top: var(--space-4);
 }
 
 .set-sheet__secondary {
   display: flex;
   justify-content: center;
-  gap: 1.5rem;
-  margin-top: 0.25rem;
+  gap: var(--space-5);
+  margin-top: var(--space-1);
 }

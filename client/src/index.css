@@ -1,4 +1,7 @@
+/* Design tokens: every colour, size and gap in the app comes from here, so spacing stays consistent
+   and a change (e.g. a lighter theme) happens in one place. */
 :root {
+  /* Colours (dark theme) */
   --bg: #0f172a; /* matches the manifest theme, so there's no white flash on launch */
   --surface: #1e293b;
   --surface-raised: #334155;
@@ -7,45 +10,105 @@
   --accent: #f59e0b;
   --done: #22c55e;
   --done-bg: rgba(34, 197, 94, 0.12);
+  --danger: #fca5a5;
+  --danger-bg: rgba(239, 68, 68, 0.15);
+
+  /* Spacing: one 4px-based scale for every margin, padding and gap */
+  --space-1: 0.25rem; /* 4px */
+  --space-2: 0.5rem; /* 8px */
+  --space-3: 0.75rem; /* 12px */
+  --space-4: 1rem; /* 16px */
+  --space-5: 1.5rem; /* 24px */
+  --space-6: 2rem; /* 32px */
+  --space-7: 3rem; /* 48px */
+
+  /* Text: nothing below 14px, so it reads at arm's length between sets */
+  --text-sm: 0.875rem; /* 14px: secondary text, labels */
+  --text-md: 1rem; /* 16px: body; also the minimum for inputs, or iOS zooms in on focus */
+  --text-lg: 1.125rem; /* 18px */
+  --text-xl: 1.25rem; /* 20px */
+  --text-2xl: 1.5rem; /* 24px */
+
+  /* Shapes and sizes */
+  --radius-sm: 0.625rem; /* buttons, inputs, rows */
+  --radius-md: 1rem; /* cards, sheet */
+  --radius-pill: 999px;
+  --tap: 44px; /* minimum tap target (Apple HIG) */
+  --tap-lg: 52px; /* main inputs and buttons on the logging sheet */
+  --app-max-width: 430px; /* a large phone: on tablets/desktop the app stays phone-shaped */
 
   font-family: system-ui, -apple-system, sans-serif;
+  font-size: 100%; /* respect the user's browser text size */
+  line-height: 1.4;
   color-scheme: dark;
   background-color: var(--bg);
   color: var(--text);
+  -webkit-text-size-adjust: 100%; /* stop iOS enlarging text on its own in landscape */
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent; /* we draw our own :active states */
 }
 
 body {
   margin: 0;
   /* Keep content clear of the notch and home indicator when running full-screen (viewport-fit=cover) */
-  padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
-    calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+  padding: calc(var(--space-4) + env(safe-area-inset-top)) calc(var(--space-4) + env(safe-area-inset-right))
+    calc(var(--space-4) + env(safe-area-inset-bottom)) calc(var(--space-4) + env(safe-area-inset-left));
+  overflow-wrap: break-word; /* a long exercise name or email wraps instead of widening the page */
+}
+
+/* One column, phone width, centred: the single place the app's width is set */
+#root {
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+}
+
+/* No double-tap-to-zoom on controls, so taps register straight away */
+button,
+input,
+a {
+  touch-action: manipulation;
 }
 
 .button {
-  min-height: 44px;
-  padding: 0 1.25rem;
+  min-height: var(--tap);
+  padding: 0 var(--space-5);
   border: none;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--bg);
-  font: inherit;
-  font-weight: 600;
-}
-
-/* A button that looks like a text link, with a comfortable tap area */
-.link-button {
-  min-height: 44px;
-  padding: 0 0.25rem;
-  border: none;
-  background: none;
-  color: var(--accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.link-button:disabled {
+.button:active {
+  filter: brightness(0.9);
+}
+
+/* A button that looks like a text link, with a comfortable tap area */
+.link-button {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap; /* "Sign out" must never wrap onto two lines */
+  cursor: pointer;
+}
+
+.link-button:disabled,
+.button:disabled {
   opacity: 0.6;
+}
+
+.button:focus-visible,
+.link-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Hidden on screen, still read by screen readers */

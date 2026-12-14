@@ -1,53 +1,52 @@
-.today {
-  max-width: 40rem;
-  margin: 0 auto;
-}
-
 .today-header {
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-4);
 }
 
 .today-header h1 {
-  margin: 0.15rem 0;
-  font-size: 1.6rem;
+  margin: var(--space-1) 0;
+  font-size: var(--text-2xl);
+  line-height: 1.2;
 }
 
 .today-eyebrow,
 .today-progress {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 /* ---- Exercise cards ---- */
 
 .exercise-card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
   background: var(--surface);
-  border-radius: 0.9rem;
-  padding: 0.9rem 1rem;
-  margin-bottom: 0.9rem;
 }
 
 .exercise-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .exercise-card__header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
+  line-height: 1.25;
 }
 
 .chip {
-  font-size: 0.75rem;
-  text-transform: capitalize;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
+  flex: none; /* a long exercise name wraps; the chip keeps its shape */
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-transform: capitalize;
 }
 
 .chip--squat,
@@ -60,7 +59,7 @@
 
 .set-list {
   list-style: none;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-2)); /* rows' tap area reaches the card edge; text stays aligned */
   padding: 0;
 }
 
@@ -73,18 +72,17 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-height: 44px; /* comfortable tap target: opens the logging sheet */
-  padding: 0.4rem 0.5rem;
-  border-radius: 0.6rem;
+  gap: var(--space-3);
+  min-height: var(--tap-lg); /* comfortable tap target: opens the logging sheet */
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
 }
 
 .set-list li + li {
-  margin-top: 0.25rem;
+  margin-top: var(--space-1);
 }
 
 .set-row:active {
@@ -100,8 +98,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: var(--space-6);
+  height: var(--space-6);
   border-radius: 50%;
   background: var(--surface-raised);
   font-weight: 600;
@@ -112,6 +110,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .set-row__target {
@@ -120,14 +119,15 @@
 
 .set-row__logged {
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .set-row__status {
-  font-size: 0.8rem;
-  font-weight: 600;
+  flex: none;
   color: var(--done);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 /* Completed sets: green tint, check mark and "Done" label */
@@ -149,29 +149,28 @@
 .save-error {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
-  padding: 0.25rem 0.75rem 0.25rem 0.9rem;
-  border-radius: 0.7rem;
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .save-error p {
   flex: 1;
-  margin: 0.5rem 0;
+  margin: var(--space-2) 0;
 }
 
 /* ---- Loading / empty / error ---- */
 
 .today-status {
-  max-width: 28rem;
-  margin: 4rem auto 0;
+  margin-top: var(--space-7);
   text-align: center;
   color: var(--text-muted);
 }
 
 .today-status h1 {
   color: var(--text);
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
 }
