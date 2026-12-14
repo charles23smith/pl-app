@@ -4,8 +4,18 @@ import { formatLogged, formatTarget } from './format'
 import type { TodayState } from './useToday'
 import './today.css'
 
+type Props = {
+  state: TodayState
+  onRetry: () => void
+  onSelectSet: (setId: number) => void // tap a set → open the logging sheet
+  saveError: string | null
+  onDismissSaveError: () => void
+}
+
+type DayActions = Pick<Props, 'onSelectSet' | 'saveError' | 'onDismissSaveError'>
+
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
-export function TodayView({ state, onRetry }: { state: TodayState; onRetry: () => void }) {
+export function TodayView({ state, onRetry, ...actions }: Props) {
   switch (state.status) {
     case 'loading':
       return (
@@ -39,7 +49,7 @@ export function TodayView({ state, onRetry }: { state: TodayState; onRetry: () =
         />
       )
     case 'ready':
-      return <DayView day={state.day} />
+      return <DayView day={state.day} {...actions} />
   }
 }
 
@@ -53,7 +63,7 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
   )
 }
 
-function DayView({ day }: { day: Day }) {
+function DayView({ day, onSelectSet, saveError, onDismissSaveError }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
 
@@ -68,14 +78,22 @@ function DayView({ day }: { day: Day }) {
           {done} of {allSets.length} sets done
         </p>
       </header>
+      {saveError && (
+        <div className="save-error" role="alert">
+          <p>{saveError}</p>
+          <button type="button" className="link-button" onClick={onDismissSaveError}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {day.exercises.map((exercise) => (
-        <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} />
+        <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectSet={onSelectSet} />
       ))}
     </main>
   )
 }
 
-function ExerciseCard({ exercise }: { exercise: DayExercise }) {
+function ExerciseCard({ exercise, onSelectSet }: { exercise: DayExercise; onSelectSet: (setId: number) => void }) {
   return (
     <section className="exercise-card" aria-labelledby={`exercise-${exercise.dayExerciseId}`}>
       <div className="exercise-card__header">
@@ -84,31 +102,34 @@ function ExerciseCard({ exercise }: { exercise: DayExercise }) {
       </div>
       <ol className="set-list">
         {exercise.sets.map((set) => (
-          <SetRow key={set.id} set={set} />
+          <SetRow key={set.id} set={set} onSelect={() => onSelectSet(set.id)} />
         ))}
       </ol>
     </section>
   )
 }
 
-function SetRow({ set }: { set: WorkoutSet }) {
+// The whole row is one <button>: a big tap target that also works with a keyboard and screen readers.
+function SetRow({ set, onSelect }: { set: WorkoutSet; onSelect: () => void }) {
   const logged = formatLogged(set)
   return (
-    <li className={set.completed ? 'set-row set-row--done' : 'set-row'}>
-      <span className="set-row__number" aria-hidden="true">
-        {set.completed ? '✓' : set.setNo}
-      </span>
-      <span className="set-row__text">
-        <span className="set-row__target">
-          <span className="visually-hidden">Set {set.setNo}: </span>
-          {formatTarget(set)}
+    <li>
+      <button type="button" className={set.completed ? 'set-row set-row--done' : 'set-row'} onClick={onSelect}>
+        <span className="set-row__number" aria-hidden="true">
+          {set.completed ? '✓' : set.setNo}
         </span>
-        <span className="set-row__logged">{logged ?? 'Not logged'}</span>
-      </span>
-      {/* Status in words as well as colour/icon, for screen readers and colour-blind users */}
-      <span className={set.completed ? 'set-row__status' : 'set-row__status visually-hidden'}>
-        {set.completed ? 'Done' : 'Not done'}
-      </span>
+        <span className="set-row__text">
+          <span className="set-row__target">
+            <span className="visually-hidden">Set {set.setNo}: </span>
+            {formatTarget(set)}
+          </span>
+          <span className="set-row__logged">{logged ?? 'Not logged'}</span>
+        </span>
+        {/* Status in words as well as colour/icon, for screen readers and colour-blind users */}
+        <span className={set.completed ? 'set-row__status' : 'set-row__status visually-hidden'}>
+          {set.completed ? 'Done' : 'Not done'}
+        </span>
+      </button>
     </li>
   )
 }

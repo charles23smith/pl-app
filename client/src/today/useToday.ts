@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
-import type { Day } from '../api/types'
+import { patchSet, type SetChanges } from '../api/sets'
+import type { Day, WorkoutSet } from '../api/types'
+import { findSet, replaceSet } from './daySets'
 
 // Every state the Today screen can be in. One union instead of separate isLoading/error/data flags,
 // so impossible combinations (e.g. loading AND error) can't happen.
@@ -49,5 +51,38 @@ export function useToday(onUnauthorized: () => void) {
     })
   }
 
-  return { state, reload }
+  // Optimistic save: show the change at once, send it, then either keep the server's version
+  // or put the old value back and explain why. Only the one set is touched, so other edits are safe.
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const saveSet = async (setId: number, changes: SetChanges) => {
+    if (state.status !== 'ready') return
+    const found = findSet(state.day, setId)
+    if (!found) return
+    const previous = found.set
+    const optimistic: WorkoutSet = { ...previous, ...changes }
+
+    // Swap in `next` only if the set still holds `expected`: if the user saved this set again
+    // meanwhile, that newer value wins and this older response is ignored.
+    const swap = (expected: WorkoutSet, next: WorkoutSet) =>
+      setState((current) =>
+        current.status === 'ready'
+          ? { ...current, day: replaceSet(current.day, setId, (s) => (s === expected ? next : s)) }
+          : current,
+      )
+
+    setSaveError(null)
+    swap(previous, optimistic) // 1. update the screen immediately
+    try {
+      const saved = await patchSet(setId, changes) // 2. tell the server
+      swap(optimistic, saved) // 3a. use exactly what the server stored
+    } catch (err) {
+      swap(optimistic, previous) // 3b. undo
+      if (err instanceof ApiError && err.status === 401) return onUnauthorized()
+      const reason = err instanceof ApiError ? err.message : "Can't reach the server"
+      setSaveError(`Couldn't save ${found.exercise.name} set ${previous.setNo}: ${reason}. Your change was undone.`)
+    }
+  }
+
+  return { state, reload, saveSet, saveError, dismissSaveError: () => setSaveError(null) }
 }
