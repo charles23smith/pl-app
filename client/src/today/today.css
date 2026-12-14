@@ -8,6 +8,53 @@
   line-height: 1.2;
 }
 
+/* ---- Stepping between days: arrows either side of the day's title ---- */
+
+.day-nav {
+  display: grid;
+  grid-template-columns: var(--tap-lg) 1fr var(--tap-lg);
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.day-nav__title {
+  min-width: 0; /* lets a long day name wrap instead of pushing the arrows off screen */
+}
+
+.day-nav__arrow {
+  width: var(--tap-lg);
+  height: var(--tap-lg);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-2xl);
+  line-height: 1;
+}
+
+.day-nav__arrow[aria-disabled='true'] {
+  opacity: 0.35;
+}
+
+.day-nav__arrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.today-header[aria-busy='true'] .day-nav__title {
+  opacity: 0.6; /* the next day is loading */
+}
+
+.day-nav__today {
+  display: block;
+  margin: var(--space-1) auto 0;
+}
+
+.today-progress {
+  text-align: center;
+}
+
 .today-eyebrow,
 .today-progress {
   margin: 0;

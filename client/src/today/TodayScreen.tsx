@@ -8,7 +8,7 @@ import { useToday } from './useToday'
 // onUnauthorized: the session is gone (401), so the app should show the Login screen.
 // onImport: open the Import screen (offered when there's no program yet).
 export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () => void; onImport: () => void }) {
-  const { state, reload, saveSet, saveNotes, saveError, dismissSaveError } = useToday(onUnauthorized)
+  const { state, reload, showDay, navigating, saveSet, saveNotes, actionError, dismissActionError } = useToday(onUnauthorized)
   // Only the id is stored; the set itself is looked up fresh, so the sheet never shows stale data.
   const [openSetId, setOpenSetId] = useState<number | null>(null)
   const open = state.status === 'ready' && openSetId !== null ? findSet(state.day, openSetId) : null
@@ -18,10 +18,12 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
       <TodayView
         state={state}
         onRetry={reload}
+        onShowDay={showDay}
+        navigating={navigating}
         onImport={onImport}
         onSelectSet={setOpenSetId}
-        saveError={saveError}
-        onDismissSaveError={dismissSaveError}
+        actionError={actionError}
+        onDismissActionError={dismissActionError}
       />
       {open && (
         <SetSheet
