@@ -11,7 +11,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 ## 2. Features
 1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
 2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
-3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program.
+3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped.
 4. **Tap-to-log:** enter weight, reps and RPE for a set, and mark it done.
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
@@ -66,7 +66,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | POST | `/auth/login` | `{ email, password }` | 200 `{ id, email }` + cookie | 400, 401 |
 | POST | `/auth/logout` | — | 204, cookie cleared | — |
 | GET | `/auth/me` | — | 200 `{ id, email }` | 401 |
-| GET | `/days/today` | — | 200 the day with its exercises and sets, or 204 if none is left | 401 |
+| GET | `/days/today` | — | 200 the day with its exercises and sets; 204 if every set is done | 401, 404 (no program) |
 | PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
 | GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
@@ -103,7 +103,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 **Edge cases**
 | Case | Behaviour |
 |---|---|
-| Program finished, or nothing imported yet | `/days/today` → 204; the client shows "No workout left — import your program". |
+| No program imported yet | `/days/today` → 404; the client shows "Import your program". |
+| Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
 | A day has no sets | It is ignored when choosing Today. |
 | No previous week, or last week's matching set wasn't logged | No prefill; the chips and manual entry still work. |
 | An exercise appears twice in one week | Prefill also matches on day number, so heavy and light days progress separately. |

@@ -1,7 +1,9 @@
 import cookieParser from "cookie-parser";
 import express from "express";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import { requireAuth } from "./middleware/requireAuth.js";
 import { authRouter } from "./routes/auth.js";
+import { daysRouter } from "./routes/days.js";
 
 // Builds the Express app without starting it, so tests can use it directly.
 export function createApp() {
@@ -16,7 +18,8 @@ export function createApp() {
   });
   app.use("/auth", authRouter); // /auth/me uses requireAuth itself
 
-  // Protected routes (e.g. /days/today) will go here, each behind requireAuth.
+  // Protected routes: requireAuth runs first, so every handler has a logged-in user.
+  app.use("/days", requireAuth, daysRouter);
 
   // Must stay last: Express runs middleware in the order it's registered.
   app.use(notFound);
