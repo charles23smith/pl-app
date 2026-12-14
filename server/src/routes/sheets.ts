@@ -1,9 +1,13 @@
+import { eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
+import { db } from "../db/index.js";
+import { exercises } from "../db/schema.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
 import { googleAccessToken } from "../sheets/googleAccess.js";
+import { buildPreview } from "../sheets/preview.js";
 import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js";
 
 // Choosing the program spreadsheet (#44). Mounted at /sheets, behind requireAuth.
@@ -11,9 +15,13 @@ import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js"
 //   GET /sheets/picker → what Google's file picker needs in the browser
 //   GET /sheets/:id    → the spreadsheet's name and tabs (one tab per training block), and which tab
 //                        to open on (the newest block)
+//   GET /sheets/:id/tabs/:tabId/preview → that block parsed into weeks → days → exercises → sets, with a
+//                        category per exercise and the cells that couldn't be read. Saves nothing.
 
 // Google's spreadsheet ids are long URL-safe strings; anything else never reaches Google.
-const params = z.strictObject({ spreadsheetId: z.string().regex(/^[A-Za-z0-9_-]{20,200}$/) });
+const spreadsheetId = z.string().regex(/^[A-Za-z0-9_-]{20,200}$/);
+const params = z.strictObject({ spreadsheetId });
+const previewParams = z.strictObject({ spreadsheetId, tabId: z.coerce.number().int().min(0) });
 
 export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsApi) {
   const router = Router();
@@ -49,6 +57,30 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
       tabs: tabs.map(({ id, title }) => ({ id, title })),
       defaultTabId: defaultTab(tabs)?.id,
     });
+  });
+
+  // GET, not POST: it only reads. The tab is named by its id, which survives the tab being renamed.
+  router.get("/:spreadsheetId/tabs/:tabId/preview", async (req, res) => {
+    const { config } = requirePicker();
+    const parsed = previewParams.safeParse(req.params);
+    if (!parsed.success) throw new HttpError(400, "That isn't a Google spreadsheet tab.");
+    const user = currentUser(req);
+
+    const accessToken = await googleAccessToken(config, user.id);
+    const spreadsheet = await sheets.getSpreadsheet(accessToken, parsed.data.spreadsheetId);
+    const tab = visibleTabs(spreadsheet.tabs).find((t) => t.id === parsed.data.tabId);
+    if (!tab) throw new HttpError(404, "That tab isn't in the spreadsheet any more. Choose the block again.");
+
+    const [values, saved] = await Promise.all([
+      sheets.getValues(accessToken, spreadsheet.id, tab.title),
+      db.select({ name: exercises.name, category: exercises.category }).from(exercises).where(eq(exercises.userId, user.id)),
+    ]);
+    const preview = buildPreview(values, new Map(saved.map((e) => [e.name.toLowerCase(), e.category])));
+    if (preview.weeks.length === 0) {
+      throw new HttpError(422, `Nothing to import in "${tab.title}": ${preview.problems[0]?.message ?? "no weeks found."}`);
+    }
+
+    res.json({ spreadsheet: { id: spreadsheet.id, title: spreadsheet.title }, tab: { id: tab.id, title: tab.title }, ...preview });
   });
 
   return router;

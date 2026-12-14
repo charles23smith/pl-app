@@ -1,4 +1,5 @@
 import { apiFetch } from '../api/client'
+import type { Category } from '../api/types'
 import type { PickerConfig } from './googlePicker'
 
 export type SpreadsheetTab = { id: number; title: string }
@@ -19,4 +20,35 @@ export async function getPickerConfig(): Promise<PickerConfig> {
 
 export async function getSpreadsheet(id: string): Promise<SpreadsheetInfo> {
   return (await apiFetch<SpreadsheetInfo>(`/sheets/${encodeURIComponent(id)}`))!
+}
+
+// The chosen block, parsed (mirrors server/src/domain/parseProgram.ts and server/src/sheets/preview.ts).
+export type PreviewSet = {
+  setNo: number
+  prescription: string
+  repsMin: number
+  repsMax: number
+  rpeMin: number | null
+  rpeMax: number | null
+  done: boolean
+  weight: number | null
+  rpe: number | null
+  cell: string
+}
+export type PreviewExerciseRow = { name: string; note: string | null; comments: string[]; loggedText: string[]; sets: PreviewSet[] }
+export type PreviewDay = { day: number; name: string; note: string | null; exercises: PreviewExerciseRow[] }
+export type PreviewWeek = { week: number; label: string; cell: string; days: PreviewDay[] }
+export type SheetProblem = { cell: string; where: string; message: string }
+export type PreviewExercise = { name: string; category: Category | null; matched: string | null; saved: boolean }
+export type ProgramPreview = {
+  spreadsheet: { id: string; title: string }
+  tab: { id: number; title: string }
+  weeks: PreviewWeek[]
+  skipped: { label: string; cell: string }[]
+  problems: SheetProblem[]
+  exercises: PreviewExercise[]
+}
+
+export async function getPreview(spreadsheetId: string, tabId: number): Promise<ProgramPreview> {
+  return (await apiFetch<ProgramPreview>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/preview`))!
 }
