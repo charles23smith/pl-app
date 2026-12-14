@@ -18,12 +18,24 @@ import {
 // Postgres enum: the database itself rejects any other value.
 export const categoryEnum = pgEnum("category", ["bench", "squat", "deadlift", "accessory"]);
 
-export const users = pgTable("users", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  email: text("email").notNull().unique(), // stored lowercased by the app
-  passwordHash: text("password_hash").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    email: text("email").notNull().unique(), // stored lowercased by the app
+    passwordHash: text("password_hash"), // null for accounts that only sign in with Google
+    // Google's permanent id for the account ("sub"). Emails can change; this can't.
+    googleSub: text("google_sub").unique(),
+    // Lets the server read the user's sheet without them signing in to Google again.
+    // Encrypted with TOKEN_ENCRYPTION_KEY (AES-256-GCM): a database leak alone doesn't expose it.
+    googleRefreshToken: text("google_refresh_token"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Every account must have at least one way to sign in.
+    check("users_sign_in_method_check", sql`${t.passwordHash} is not null or ${t.googleSub} is not null`),
+  ],
+);
 
 // One row per login. The id is a SHA-256 hash of the cookie token, so a DB leak exposes no usable tokens.
 export const sessions = pgTable(

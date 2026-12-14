@@ -1,5 +1,6 @@
 import "dotenv/config"; // loads server/.env into process.env before anything else runs
 import { createApp } from "./app.js";
+import { googleConfigFromEnv } from "./auth/google.js";
 import { checkDatabaseConnection } from "./db/index.js";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -18,6 +19,12 @@ try {
   process.exit(1);
 }
 
-createApp().listen(port, host, () => {
+// Google sign-in is optional: without GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env it is simply off.
+const google = googleConfigFromEnv();
+console.log(
+  google ? `Google sign-in on for ${google.appOrigins.join(", ")}` : "Google sign-in off (no GOOGLE_CLIENT_ID in .env)",
+);
+
+createApp({ google }).listen(port, host, () => {
   console.log(`Server listening on http://${host}:${port}`);
 });

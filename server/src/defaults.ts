@@ -10,3 +10,12 @@ export const DEFAULT_INCREMENTS: Record<Category, number> = {
   deadlift: 5,
   accessory: 0,
 };
+
+// The progression rows every new account starts with (email/password or Google sign-up).
+export function defaultProgressionRows(userId: number) {
+  return Object.entries(DEFAULT_INCREMENTS).map(([category, increment]) => ({
+    userId,
+    category: category as Category,
+    increment,
+  }));
+}

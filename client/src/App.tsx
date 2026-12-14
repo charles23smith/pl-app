@@ -9,15 +9,17 @@ type AuthState =
   | { status: 'logged-out'; notice?: string }
   | { status: 'logged-in'; user: User }
 
-function App() {
+// loginError: why a Google sign-in just failed, if it did (shown on the Login screen).
+function App({ loginError }: { loginError?: string }) {
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' })
 
   // On start: a valid session cookie skips the Login screen (works for the installed PWA too).
+  // A successful Google sign-in lands here too: the server has already set the session cookie.
   useEffect(() => {
     let cancelled = false
     getMe()
       .then((user) => {
-        if (!cancelled) setAuth(user ? { status: 'logged-in', user } : { status: 'logged-out' })
+        if (!cancelled) setAuth(user ? { status: 'logged-in', user } : { status: 'logged-out', notice: loginError })
       })
       .catch(() => {
         if (!cancelled) setAuth({ status: 'logged-out', notice: "Can't reach the server. Check your connection." })
@@ -25,7 +27,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loginError])
 
   // Any later 401 (e.g. the session expired) lands back on the Login screen with an explanation.
   // useCallback keeps the same function between renders, so screens can safely depend on it.
