@@ -12,16 +12,21 @@ export function createApp() {
   app.use(express.json());
   app.use(cookieParser()); // fills req.cookies, so requireAuth can read the session cookie
 
-  // Public routes
+  // ---- Public routes: the ONLY ones reachable without logging in ----
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
-  app.use("/auth", authRouter); // /auth/me uses requireAuth itself
+  app.use("/auth", authRouter); // /auth/me applies requireAuth itself
 
-  // Protected routes: requireAuth runs first, so every handler has a logged-in user.
-  app.use("/days", requireAuth, daysRouter);
+  // ---- Everything below requires a logged-in user (secure by default) ----
+  // A new router added below is protected automatically; making one public
+  // means deliberately moving it above this line.
+  app.use(requireAuth);
+
+  app.use("/days", daysRouter);
 
   // Must stay last: Express runs middleware in the order it's registered.
+  // (Unknown URLs get 401 when logged out, 404 when logged in, so route names aren't revealed.)
   app.use(notFound);
   app.use(errorHandler);
 
