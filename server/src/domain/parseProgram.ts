@@ -32,12 +32,18 @@ export type ImportedSet = {
   cell: string; // the row's Weight cell, e.g. "C14": where results are written back later
 };
 
+// Where a sheet row is, and what its cells held at import (#56). Results are written back to weight,
+// rpe and notes; name and prescribed are read first, to be sure the row hasn't moved since.
+export type SheetCell = { cell: string; text: string }; // "C14", and the cell as shown in the sheet
+export type SheetRow = { name: SheetCell; prescribed: SheetCell; weight: SheetCell; rpe: SheetCell; notes: SheetCell };
+
 export type ImportedExercise = {
   name: string; // without the bracketed part: "Belt Squat"
   note: string | null; // the bracketed part: "Make it squatty"
   comments: string[]; // the Notes column, as written
   loggedText: string[]; // logged cells that couldn't be read as numbers, kept as written
   sets: ImportedSet[];
+  sheetRow: SheetRow;
 };
 
 export type ImportedDay = { day: number; name: string; note: string | null; exercises: ImportedExercise[] };
@@ -70,6 +76,7 @@ type Row = {
   hasLog: boolean;
   weightCell: string;
   rpeCell: string;
+  sheetRow: SheetRow;
 };
 
 type DraftDay = { name: string; note: string | null; rest: boolean; rows: Row[]; where: string };
@@ -207,6 +214,13 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
       hasLog: weightText !== "" || rpeText !== "",
       weightCell: a1(row, cols.weight),
       rpeCell: a1(row, cols.rpe),
+      sheetRow: {
+        name: { cell: a1(row, cols.name), text: name },
+        prescribed: { cell: a1(row, cols.prescribed), text: prescriptionText },
+        weight: { cell: a1(row, cols.weight), text: weightText },
+        rpe: { cell: a1(row, cols.rpe), text: rpeText },
+        notes: { cell: a1(row, cols.notes), text: grid.get(row, cols.notes) },
+      },
     });
   }
   return { label, cell, days };
@@ -245,7 +259,7 @@ function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWee
 function toExercises(day: DraftDay, state: "past" | "current" | "future", problems: SheetProblem[]): ImportedExercise[] {
   const exercises: ImportedExercise[] = [];
   for (const row of day.rows) {
-    const exercise: ImportedExercise = { name: row.name, note: row.note, comments: [], loggedText: [], sets: [] };
+    const exercise: ImportedExercise = { name: row.name, note: row.note, comments: [], loggedText: [], sets: [], sheetRow: row.sheetRow };
     exercises.push(exercise);
     if (row.comment) exercise.comments.push(row.comment);
 

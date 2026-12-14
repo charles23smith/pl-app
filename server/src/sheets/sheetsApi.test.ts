@@ -98,3 +98,87 @@ describe("default tab (the newest block)", () => {
     expect(defaultTab([tab(1, "Hidden", 0, true)])).toBeNull();
   });
 });
+
+// A fake fetch that also records the method and JSON body (for the calls that write).
+function recordingFetch(status: number, body: unknown = {}) {
+  const calls: { url: string; method: string; auth: string | null; body: unknown }[] = [];
+  const fn = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(url),
+      method: init?.method ?? "GET",
+      auth: new Headers(init?.headers).get("Authorization"),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    return new Response(JSON.stringify(body), { status });
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+describe("getCells (#56)", () => {
+  it("reads several single cells in one request, as shown, with '' for empty cells", async () => {
+    const { fn, calls } = recordingFetch(200, {
+      valueRanges: [{ values: [["Comp Bench"]] }, { values: [["2x1@6"]] }, {}, { values: [[6.5]] }],
+    });
+    const ranges = ["'Block 4'!A11", "'Block 4'!B11", "'Block 4'!C11", "'Block 4'!D11"];
+    const cells = await createSheetsApi(fn).getCells("token-1", ID, ranges);
+
+    expect(cells).toEqual(["Comp Bench", "2x1@6", "", "6.5"]);
+    expect(calls[0].method).toBe("GET");
+    expect(calls[0].auth).toBe("Bearer token-1");
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe(`/v4/spreadsheets/${ID}/values:batchGet`);
+    expect(url.searchParams.getAll("ranges")).toEqual(ranges);
+    expect(url.searchParams.get("valueRenderOption")).toBe("FORMATTED_VALUE");
+  });
+
+  it("Google 403 when reading → 404: choose the spreadsheet again", async () => {
+    const err = await createSheetsApi(recordingFetch(403).fn).getCells("t", ID, ["'A'!A1"]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err).toMatchObject({ status: 404 });
+  });
+});
+
+describe("writeCells (#56)", () => {
+  it("writes every cell in one batchUpdate, as RAW text", async () => {
+    const { fn, calls } = recordingFetch(200);
+    await createSheetsApi(fn).writeCells("token-2", ID, [
+      { range: "'Block 4'!C11", text: "125/110" },
+      { range: "'Block 4'!D11", text: "8/8" },
+    ]);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: "POST", auth: "Bearer token-2" });
+    expect(new URL(calls[0].url).pathname).toBe(`/v4/spreadsheets/${ID}/values:batchUpdate`);
+    expect(calls[0].body).toEqual({
+      valueInputOption: "RAW", // so "8/8" stays text, not a date
+      data: [
+        { range: "'Block 4'!C11", values: [["125/110"]] },
+        { range: "'Block 4'!D11", values: [["8/8"]] },
+      ],
+    });
+  });
+
+  it("nothing to write → no request", async () => {
+    const { fn, calls } = recordingFetch(200);
+    await createSheetsApi(fn).writeCells("t", ID, []);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("Google 403 when writing → 403: this account may only view the sheet", async () => {
+    const err = await createSheetsApi(recordingFetch(403).fn).writeCells("t", ID, [{ range: "'A'!A1", text: "1" }]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 403, message: "Google Sheets didn't allow the change: this account may only be able to view the sheet." });
+  });
+
+  it.each([[404, 404], [500, 502]])("Google %i when writing → %i", async (google, ours) => {
+    const err = await createSheetsApi(recordingFetch(google).fn).writeCells("t", ID, [{ range: "'A'!A1", text: "1" }]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: ours });
+  });
+
+  it("network down → 502", async () => {
+    const down = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    const err = await createSheetsApi(down).writeCells("t", ID, [{ range: "'A'!A1", text: "1" }]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 502 });
+  });
+});

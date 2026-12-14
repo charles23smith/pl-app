@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { dayExercises, exercises, programDays, programs, sets } from "../db/schema.js";
+import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
 import type { Category } from "../defaults.js";
 import type { ResolvedCategories } from "./importCategories.js";
 import type { ProgramPreview } from "./preview.js";
@@ -104,6 +104,28 @@ export async function saveImport(
       })),
     );
     await tx.insert(sets).values(setRows);
+
+    // 6. Where each row is in the sheet, and what its cells held: logging a row writes back there (#56).
+    if (slots.length > 0) {
+      await tx.insert(sheetRows).values(
+        slots.map((s) => {
+          const r = s.exercise.sheetRow;
+          return {
+            dayExerciseId: slotId(s.dayId, s.position),
+            nameCell: r.name.cell,
+            nameText: r.name.text,
+            prescribedCell: r.prescribed.cell,
+            prescribedText: r.prescribed.text,
+            weightCell: r.weight.cell,
+            weightText: r.weight.text,
+            rpeCell: r.rpe.cell,
+            rpeText: r.rpe.text,
+            notesCell: r.notes.cell,
+            notesText: r.notes.text,
+          };
+        }),
+      );
+    }
 
     return {
       programId: program.id,

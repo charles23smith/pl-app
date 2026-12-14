@@ -10,13 +10,14 @@ type Props = {
   onRetry: () => void
   onImport: () => void
   onSelectRow: (dayExerciseId: number) => void // tap a row → open the logging sheet
+  onWriteToSheet: (dayExerciseId: number) => void // "Write to sheet": try the coach's sheet again
   onShowDay: (target: DayTarget) => void // step to another day
   navigating: boolean // a step to another day is on its way
   actionError: string | null
   onDismissActionError: () => void
 }
 
-type DayActions = Pick<Props, 'onSelectRow' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
+type DayActions = Pick<Props, 'onSelectRow' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
 export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
@@ -80,7 +81,7 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
   )
 }
 
-function DayView({ day, onSelectRow, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
+function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
 
@@ -118,7 +119,9 @@ function DayView({ day, onSelectRow, onShowDay, navigating, actionError, onDismi
       )}
       <LiftLayout
         exercises={day.exercises}
-        renderRow={(exercise) => <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} />}
+        renderRow={(exercise) => (
+          <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} onWriteToSheet={onWriteToSheet} />
+        )}
       />
     </main>
   )
@@ -141,7 +144,15 @@ function DayArrow({ label, symbol, dayId, onShowDay }: { label: string; symbol: 
 }
 
 // One card = one row of the coach's sheet (#55): the prescription as written, and one tap target to log it.
-function ExerciseCard({ exercise, onSelectRow }: { exercise: DayExercise; onSelectRow: (dayExerciseId: number) => void }) {
+function ExerciseCard({
+  exercise,
+  onSelectRow,
+  onWriteToSheet,
+}: {
+  exercise: DayExercise
+  onSelectRow: (dayExerciseId: number) => void
+  onWriteToSheet: (dayExerciseId: number) => void
+}) {
   return (
     <section className="exercise-card" aria-labelledby={`exercise-${exercise.dayExerciseId}`}>
       <div className="exercise-card__header">
@@ -152,6 +163,7 @@ function ExerciseCard({ exercise, onSelectRow }: { exercise: DayExercise; onSele
       <div className="set-list">
         <RowButton exercise={exercise} onSelect={() => onSelectRow(exercise.dayExerciseId)} />
       </div>
+      {exercise.sheet && <SheetStatus exercise={exercise} onWrite={() => onWriteToSheet(exercise.dayExerciseId)} />}
       {/* Notes are written in the logging sheet; the card shows them */}
       {(exercise.notes || exercise.loggedText) && (
         <div className="notes">
@@ -160,6 +172,33 @@ function ExerciseCard({ exercise, onSelectRow }: { exercise: DayExercise; onSele
         </div>
       )}
     </section>
+  )
+}
+
+// Is this row in the coach's sheet (#56)? Every save writes it. A live region, so the result of a write is
+// announced. "Write to sheet" tries again after a write that failed or was skipped.
+function SheetStatus({ exercise, onWrite }: { exercise: DayExercise; onWrite: () => void }) {
+  const sheet = exercise.sheet!
+  const logged = exercise.sets.some((s) => s.completed) || exercise.notes !== null
+  return (
+    <div className="sheet-status" role="status">
+      {sheet.writing ? (
+        <p className="sheet-status__text">Writing to the sheet…</p>
+      ) : sheet.pending ? (
+        <>
+          <p className="sheet-status__text sheet-status__text--pending">
+            Not in the sheet yet.{sheet.message ? ` ${sheet.message}` : ''}
+          </p>
+          <button type="button" className="link-button" onClick={onWrite}>
+            Write to sheet
+          </button>
+        </>
+      ) : logged ? (
+        <p className="sheet-status__text">
+          <span aria-hidden="true">✓ </span>In the sheet
+        </p>
+      ) : null}
+    </div>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
-import { saveRow as saveRowApi } from '../api/dayExercises'
+import { saveRow as saveRowApi, writeRowToSheet } from '../api/dayExercises'
 import type { Day, DayExercise } from '../api/types'
 import { findExercise, replaceExercise } from './daySets'
 import type { SetSave } from './rowForm'
@@ -90,6 +90,8 @@ export function useToday(onUnauthorized: () => void) {
     const bySetId = new Map(sets.map((s) => [s.id, s]))
     const optimistic: DayExercise = {
       ...previous,
+      // Every save also writes the row to the coach's sheet: show that it's on its way.
+      sheet: previous.sheet && { pending: true, writing: true },
       notes: notes === undefined ? previous.notes : notes,
       sets: previous.sets.map((s) => {
         const change = bySetId.get(s.id)
@@ -110,7 +112,7 @@ export function useToday(onUnauthorized: () => void) {
     swap(previous, optimistic) // 1. update the screen immediately
     try {
       const saved = await saveRowApi(dayExerciseId, notes === undefined ? { sets } : { sets, notes }) // 2. tell the server
-      swap(optimistic, { ...optimistic, notes: saved.notes, sets: saved.sets }) // 3a. use exactly what the server stored
+      swap(optimistic, { ...optimistic, notes: saved.notes, sets: saved.sets, sheet: saved.sheet }) // 3a. use exactly what the server stored
     } catch (err) {
       swap(optimistic, previous) // 3b. undo
       if (err instanceof ApiError && err.status === 401) return onUnauthorized()
@@ -119,5 +121,21 @@ export function useToday(onUnauthorized: () => void) {
     }
   }
 
-  return { state, reload, showDay, navigating, saveRow, actionError, dismissActionError: () => setActionError(null) }
+  // "Write to sheet": try writing a row to the coach's sheet again (after a failed or skipped write).
+  const writeToSheet = async (dayExerciseId: number) => {
+    const setSheet = (sheet: DayExercise['sheet']) =>
+      setState((current) =>
+        current.status === 'ready' ? { ...current, day: replaceExercise(current.day, dayExerciseId, (e) => ({ ...e, sheet })) } : current,
+      )
+    setSheet({ pending: true, writing: true })
+    try {
+      setSheet(await writeRowToSheet(dayExerciseId))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return onUnauthorized()
+      const reason = err instanceof ApiError ? err.message : "Can't reach the server"
+      setSheet({ pending: true, message: `Not written to the sheet: ${reason}.` })
+    }
+  }
+
+  return { state, reload, showDay, navigating, saveRow, writeToSheet, actionError, dismissActionError: () => setActionError(null) }
 }

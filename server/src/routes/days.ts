@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
-import { dayExercises, exercises, programDays, programs, sets } from "../db/schema.js";
+import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
 import { type DaySummary, dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
+import { desiredTexts, isPending } from "../sheets/rowSync.js";
 import { idParam } from "../schemas.js";
 import { type SetRow, setColumns, toSetResponse } from "./setShape.js";
 
@@ -101,11 +102,20 @@ async function dayResponse(dayId: number, summaries: DaySummary[]) {
       loggedText: dayExercises.loggedText,
       exercise: { id: exercises.id, name: exercises.name, category: exercises.category },
       set: setColumns,
+      sheet: {
+        weightText: sheetRows.weightText,
+        weightWritten: sheetRows.weightWritten,
+        rpeText: sheetRows.rpeText,
+        rpeWritten: sheetRows.rpeWritten,
+        notesText: sheetRows.notesText,
+        notesWritten: sheetRows.notesWritten,
+      },
     })
     .from(programDays)
     .innerJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
     .innerJoin(exercises, eq(exercises.id, dayExercises.exerciseId))
     .leftJoin(sets, eq(sets.dayExerciseId, dayExercises.id))
+    .leftJoin(sheetRows, eq(sheetRows.dayExerciseId, dayExercises.id))
     .where(eq(programDays.id, dayId))
     .orderBy(asc(dayExercises.position), asc(sets.setNo));
 
@@ -121,6 +131,15 @@ type Row = {
   loggedText: string | null;
   exercise: { id: number; name: string; category: string };
   set: SetRow | null;
+  // The row's cells in the coach's sheet as the app last knew them (#56); null if it isn't from a sheet.
+  sheet: {
+    weightText: string;
+    weightWritten: boolean;
+    rpeText: string;
+    rpeWritten: boolean;
+    notesText: string;
+    notesWritten: boolean;
+  } | null;
 };
 
 // Turns flat join rows (one per set) into day → exercises → sets.
@@ -135,7 +154,8 @@ function toDayResponse(rows: Row[]) {
     coachNote: string | null;
     notes: string | null;
     loggedText: string | null;
-    sets: object[];
+    sets: ReturnType<typeof toSetResponse>[];
+    known: Row["sheet"];
   }>();
 
   for (const row of rows) {
@@ -151,11 +171,27 @@ function toDayResponse(rows: Row[]) {
         notes: row.notes,
         loggedText: row.loggedText,
         sets: [],
+        known: row.sheet,
       };
       exercisesById.set(row.dayExerciseId, entry);
     }
     if (row.set) entry.sets.push(toSetResponse(row.set));
   }
 
-  return { ...rows[0].day, exercises: [...exercisesById.values()] };
+  const exercises = [...exercisesById.values()].map(({ known, ...exercise }) => ({
+    ...exercise,
+    // Is the coach's sheet behind this row? From what the app last wrote, without asking Google (#56).
+    sheet: known && {
+      pending: isPending(
+        {
+          weight: { text: known.weightText, written: known.weightWritten },
+          rpe: { text: known.rpeText, written: known.rpeWritten },
+          notes: { text: known.notesText, written: known.notesWritten },
+        },
+        desiredTexts(exercise.sets, exercise.notes),
+        exercise.sets.length,
+      ),
+    },
+  }));
+  return { ...rows[0].day, exercises };
 }

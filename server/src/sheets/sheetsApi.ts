@@ -1,7 +1,8 @@
 import { HttpError } from "../errors.js";
 
-// The two Google Sheets calls the import needs, as plain REST requests.
-// (The official `googleapis` package covers every Google API and is very large; two GETs don't need it.)
+// The Google Sheets calls the app needs, as plain REST requests: reading a tab to import it (#44), and
+// reading then writing a row's cells when it's logged (#56).
+// (The official `googleapis` package covers every Google API and is very large; four calls don't need it.)
 // `fetch` is passed in, so tests can check the requests and error handling without the network.
 
 export type SheetTab = {
@@ -18,7 +19,14 @@ export interface SheetsApi {
   // Every cell of one tab as the user sees it ("225/245/245", "3x4@5-6"), row by row.
   // Rows end at their last non-empty cell, so rows have different lengths.
   getValues(accessToken: string, spreadsheetId: string, tabTitle: string): Promise<string[][]>;
+  // A few single cells ("'Block 4'!C14"), each as shown in the sheet; "" for an empty cell. Same order.
+  getCells(accessToken: string, spreadsheetId: string, ranges: string[]): Promise<string[]>;
+  // Writes text into single cells, all in one request. RAW: stored exactly as given, so Sheets can't
+  // turn "8/8" into a date or "225/245" into a formula.
+  writeCells(accessToken: string, spreadsheetId: string, cells: CellWrite[]): Promise<void>;
 }
+
+export type CellWrite = { range: string; text: string };
 
 const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 
@@ -28,21 +36,29 @@ type SpreadsheetBody = {
 };
 
 export function createSheetsApi(fetchFn: typeof fetch = fetch): SheetsApi {
-  async function get<T>(accessToken: string, url: string): Promise<T> {
+  async function send(accessToken: string, url: string, body?: unknown): Promise<Response> {
     let res: Response;
     try {
-      res = await fetchFn(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      res = await fetchFn(url, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     } catch {
       throw new HttpError(502, "Couldn't reach Google Sheets. Try again.");
     }
-    // 403/404: the file doesn't exist, or it was never chosen in the picker. With the drive.file scope
-    // the app can only open files the user picked, so both mean "choose it again".
-    if (res.status === 403 || res.status === 404) {
-      throw new HttpError(404, "Can't open that spreadsheet. Choose it again with Google's picker.");
+    if (res.status === 404) throw new HttpError(404, "Can't open that spreadsheet. Choose it again with Google's picker.");
+    if (res.status === 403) {
+      // Reading: the file was never chosen in the picker (drive.file only opens picked files).
+      // Writing: the app could read the sheet a moment ago, so it's this account's access: view only.
+      throw body === undefined
+        ? new HttpError(404, "Can't open that spreadsheet. Choose it again with Google's picker.")
+        : new HttpError(403, "Google Sheets didn't allow the change: this account may only be able to view the sheet.");
     }
     if (!res.ok) throw new HttpError(502, "Google Sheets didn't respond. Try again.");
-    return (await res.json()) as T;
+    return res;
   }
+  const get = async <T>(accessToken: string, url: string): Promise<T> => (await (await send(accessToken, url)).json()) as T;
 
   return {
     async getSpreadsheet(accessToken, spreadsheetId) {
@@ -70,7 +86,34 @@ export function createSheetsApi(fetchFn: typeof fetch = fetch): SheetsApi {
       );
       return (body.values ?? []).map((row) => row.map((cell) => (cell == null ? "" : String(cell))));
     },
+
+    async getCells(accessToken, spreadsheetId, ranges) {
+      const params = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", majorDimension: "ROWS" });
+      for (const range of ranges) params.append("ranges", range);
+      const body = await get<{ valueRanges?: { values?: unknown[][] }[] }>(
+        accessToken,
+        `${BASE}/${encodeURIComponent(spreadsheetId)}/values:batchGet?${params}`,
+      );
+      // An empty cell comes back with no `values` at all.
+      return ranges.map((_, i) => {
+        const cell = body.valueRanges?.[i]?.values?.[0]?.[0];
+        return cell == null ? "" : String(cell);
+      });
+    },
+
+    async writeCells(accessToken, spreadsheetId, cells) {
+      if (cells.length === 0) return;
+      await send(accessToken, `${BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`, {
+        valueInputOption: "RAW",
+        data: cells.map((c) => ({ range: c.range, values: [[c.text]] })),
+      });
+    },
   };
+}
+
+// One cell of a tab in A1 notation: "'Block 4'!C14".
+export function cellRange(tabTitle: string, cell: string): string {
+  return `${tabRange(tabTitle)}!${cell}`;
 }
 
 // A whole tab in A1 notation. The name is quoted, with any ' doubled, so names like
