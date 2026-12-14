@@ -1,22 +1,7 @@
-import { useEffect, useState } from 'react'
+import { TodayScreen } from './today/TodayScreen'
 
-// Placeholder page: proves the client can reach the server through the Vite proxy.
 function App() {
-  const [status, setStatus] = useState('checking…')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data: { status: string }) => setStatus(data.status))
-      .catch(() => setStatus('unreachable'))
-  }, [])
-
-  return (
-    <main>
-      <h1>pl-app</h1>
-      <p>Server: {status}</p>
-    </main>
-  )
+  return <TodayScreen />
 }
 
 export default App
