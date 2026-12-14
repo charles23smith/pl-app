@@ -210,6 +210,62 @@
   margin: var(--space-2) 0;
 }
 
+/* ---- Checklist / By lift, and the lift tabs (#53) ---- */
+
+.layout-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.layout-toggle button,
+.lift-tabs__tab {
+  min-height: var(--tap);
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+}
+
+.layout-toggle button {
+  border-radius: var(--radius-pill);
+}
+
+.layout-toggle button[aria-pressed='true'] {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.lift-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--surface-raised);
+}
+
+.lift-tabs__tab {
+  flex: 1 1 auto; /* share the width, but each tab is at least as wide as its label */
+  padding: 0 var(--space-2);
+  white-space: nowrap; /* "Accessories" never breaks mid-word */
+  border-bottom: 3px solid transparent; /* the selected tab is underlined, not only coloured */
+}
+
+.lift-tabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.layout-toggle button:focus-visible,
+.lift-tabs__tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ---- Loading / empty / error ---- */
 
 .today-status {

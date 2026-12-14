@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
+import { LiftLayout } from './LiftLayout'
 import type { DayTarget, TodayState } from './useToday'
 import './today.css'
 
@@ -115,9 +116,10 @@ function DayView({ day, onSelectRow, onShowDay, navigating, actionError, onDismi
           </button>
         </div>
       )}
-      {day.exercises.map((exercise) => (
-        <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} />
-      ))}
+      <LiftLayout
+        exercises={day.exercises}
+        renderRow={(exercise) => <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} />}
+      />
     </main>
   )
 }
