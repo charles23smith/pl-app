@@ -22,7 +22,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 ## 3. Architecture & stack
 ```
 React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
-                          └──service account──▶ Google Sheets API
+                          └──user OAuth token──▶ Google Sheets API
 ```
 | Layer | Choice |
 |---|---|
@@ -32,9 +32,9 @@ React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
 | Server | `server/`: Node + Express. Zod validates every request; one error middleware formats all errors. |
 | Database | PostgreSQL (local in dev, Neon later) with Drizzle ORM and drizzle-kit migrations. |
 | Auth | Server-side sessions and bcrypt (cost 12). The token is kept in an httpOnly cookie `sid` (`sameSite=lax`, `secure` in production) and stored in the database as a SHA-256 hash. |
-| Google | A service account. Its key stays on the server and is never sent to the client. |
+| Google | Sign in with Google (OAuth 2.0 authorization code flow + PKCE, run on the server). Scopes: `openid email profile drive.file` (only files the user picks). The refresh token is stored AES-256-GCM-encrypted on the server and never sent to the client; after sign-in the app uses its own `sid` session, so an expired Google token never logs the user out. |
 | Tests | Vitest + Supertest. |
-| Env | `DATABASE_URL`, `PORT`, `NODE_ENV`, `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` |
+| Env | `DATABASE_URL`, `PORT`, `HOST`, `NODE_ENV`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `APP_ORIGINS` |
 
 Business rules (`pickToday`, `computePrefill`) are pure functions with unit tests.
 
@@ -45,7 +45,7 @@ Each training block from the coach is its own **program**, so importing a new bl
 
 | Table | Columns | Constraints |
 |---|---|---|
-| `users` | id, email, password_hash, created_at | `UNIQUE(email)`, email stored lowercased |
+| `users` | id, email, password_hash NULL, google_sub NULL, google_refresh_token NULL (encrypted), created_at | `UNIQUE(email)`, `UNIQUE(google_sub)`; email stored lowercased; `CHECK` password_hash or google_sub is set |
 | `sessions` | id (SHA-256 of the token), user_id, expires_at | index on user_id |
 | `exercises` | id, user_id, name, category (`bench`\|`squat`\|`deadlift`\|`accessory`), increment_override NULL | `UNIQUE(user_id, name)` |
 | `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
@@ -59,7 +59,7 @@ Weights, increments, RPE and % values use `numeric`, so 2.5 kg and 0.5 kg steps 
 **Recent weights are derived, not stored.** `GET /exercises/:id/recent-weights` queries `sets` on every request (completed sets with a weight, grouped by weight, newest first, max 8) instead of keeping a cache table. A query can never go stale when a set is edited or un-completed, while a cache would need updating on every change. It stays cheap because of the index on `day_exercises.exercise_id`.
 
 ## 5. API design
-Requests and responses are JSON with camelCase keys. Errors are always `{ "error": string }`. A resource that doesn't exist **or isn't yours** returns `404`. Every route except `/health` and `/auth/register|login|logout` requires a session.
+Requests and responses are JSON with camelCase keys. Errors are always `{ "error": string }`. A resource that doesn't exist **or isn't yours** returns `404`. Every route except `/health`, `/auth/register|login|logout` and `/auth/google[/callback]` requires a session.
 
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
@@ -68,6 +68,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | POST | `/auth/login` | `{ email, password }` | 200 `{ id, email }` + cookie | 400, 401 |
 | POST | `/auth/logout` | — | 204, cookie cleared | — |
 | GET | `/auth/me` | — | 200 `{ id, email }` | 401 |
+| GET | `/auth/google` | — | 302 to Google (sets a 10-min `state`/PKCE cookie) | 302 `/?login_error=…` |
+| GET | `/auth/google/callback` | `?code&state` from Google | 302 `/` + `sid` cookie | 302 `/?login_error=google_cancelled\|failed\|unverified\|conflict\|unavailable` |
 | GET | `/days/today` | — | 200 the day with its exercises and sets; 204 if every set is done | 401, 404 (no program) |
 | PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |

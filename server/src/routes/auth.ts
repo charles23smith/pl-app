@@ -6,7 +6,7 @@ import { createSession, deleteSession } from "../auth/sessions.js";
 import { db } from "../db/index.js";
 import { isUniqueViolation } from "../db/errors.js";
 import { progression, users } from "../db/schema.js";
-import { type Category, DEFAULT_INCREMENTS } from "../defaults.js";
+import { defaultProgressionRows } from "../defaults.js";
 import { HttpError } from "../errors.js";
 import { currentUser, requireAuth } from "../middleware/requireAuth.js";
 import { loginBody, registerBody } from "../schemas.js";
@@ -26,13 +26,7 @@ authRouter.post("/register", async (req, res) => {
         .insert(users)
         .values({ email, passwordHash })
         .returning({ id: users.id, email: users.email });
-      await tx.insert(progression).values(
-        Object.entries(DEFAULT_INCREMENTS).map(([category, increment]) => ({
-          userId: created.id,
-          category: category as Category,
-          increment,
-        })),
-      );
+      await tx.insert(progression).values(defaultProgressionRows(created.id));
       return created;
     });
   } catch (err) {
@@ -57,7 +51,8 @@ authRouter.post("/login", async (req, res) => {
     .where(eq(users.email, email));
 
   // Same message whether the email or the password is wrong, so it doesn't reveal which emails exist.
-  if (!(await verifyPassword(password, user?.passwordHash))) {
+  // A Google-only account has no password hash, so it gets this same message (and the same timing).
+  if (!(await verifyPassword(password, user?.passwordHash ?? undefined))) {
     throw new HttpError(401, "Invalid email or password");
   }
 

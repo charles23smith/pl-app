@@ -2,14 +2,22 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { requireAuth } from "./middleware/requireAuth.js";
+import type { GoogleSignInConfig } from "./auth/google.js";
 import { authRouter } from "./routes/auth.js";
+import { googleAuthRouter } from "./routes/googleAuth.js";
 import { daysRouter } from "./routes/days.js";
 import { exercisesRouter } from "./routes/exercises.js";
 import { progressionRouter } from "./routes/progression.js";
 import { setsRouter } from "./routes/sets.js";
 
+type AppOptions = {
+  // Google sign-in settings; null turns it off. Passed in rather than read here, so tests can use a
+  // fake Google (no network, no real accounts).
+  google?: GoogleSignInConfig | null;
+};
+
 // Builds the Express app without starting it, so tests can use it directly.
-export function createApp() {
+export function createApp({ google = null }: AppOptions = {}) {
   const app = express();
 
   app.use(express.json());
@@ -19,6 +27,7 @@ export function createApp() {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+  app.use("/auth/google", googleAuthRouter(google)); // sign in with Google: starts and finishes the login
   app.use("/auth", authRouter); // /auth/me applies requireAuth itself
 
   // ---- Everything below requires a logged-in user (secure by default) ----
