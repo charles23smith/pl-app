@@ -189,6 +189,19 @@ describe("exercises and sets", () => {
     expect(rowsOf(2, 1, "Comp Deadlift").map((e) => e.sets.map((s) => s.cell))).toEqual([["Q4"], ["Q5"], ["Q6", "Q6"]]);
     expect(exercise(1, 3, "Stiff Leg Deadlift").sets[0].cell).toBe("C20");
   });
+
+  it("each row keeps its five cells and what they held, for writing results back (#56)", () => {
+    expect(exercise(1, 2, "Comp Bench").sheetRow).toEqual({
+      name: { cell: "A11", text: "Comp Bench" },
+      prescribed: { cell: "B11", text: "2x1@6" },
+      weight: { cell: "C11", text: "125/110" },
+      rpe: { cell: "D11", text: "6-6.5" },
+      notes: { cell: "E11", text: "wrist wraps helped" },
+    });
+    // The name cell is kept as written, brackets included: that's what's checked before writing.
+    expect(rowsOf(2, 1, "Comp Deadlift")[0].sheetRow.name).toEqual({ cell: "O4", text: "Comp Deadlift (Ascending)" });
+    expect(rowsOf(3, 1, "Comp Deadlift")[2].sheetRow.weight).toEqual({ cell: "W6", text: "" });
+  });
 });
 
 describe("logged results", () => {

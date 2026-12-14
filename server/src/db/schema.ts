@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -190,3 +191,30 @@ export const sets = pgTable(
     check("sets_target_reps_max_check", sql`${t.targetRepsMax} >= ${t.targetReps}`),
   ],
 );
+
+// Where an imported row lives in the coach's sheet (#56), so logging it writes back to the same cells.
+// One per day_exercise that came from a sheet; none for programs not imported from Sheets.
+// *_text is the cell's text as the app last knew it: what it held at import, or what the app last wrote.
+// It's how a cell someone edited in the sheet is told apart from one that's safe to overwrite.
+// *_written: the app wrote that cell, so it may clear it again ("Mark not done"); text it didn't write
+// is never cleared.
+export const sheetRows = pgTable("sheet_rows", {
+  dayExerciseId: integer("day_exercise_id")
+    .primaryKey()
+    .references(() => dayExercises.id, { onDelete: "cascade" }),
+  // Checked before every write: if these no longer match, the coach moved rows and nothing is written.
+  nameCell: text("name_cell").notNull(),
+  nameText: text("name_text").notNull(),
+  prescribedCell: text("prescribed_cell").notNull(),
+  prescribedText: text("prescribed_text").notNull(),
+  // Written by the app.
+  weightCell: text("weight_cell").notNull(),
+  weightText: text("weight_text").notNull(),
+  weightWritten: boolean("weight_written").notNull().default(false),
+  rpeCell: text("rpe_cell").notNull(),
+  rpeText: text("rpe_text").notNull(),
+  rpeWritten: boolean("rpe_written").notNull().default(false),
+  notesCell: text("notes_cell").notNull(),
+  notesText: text("notes_text").notNull(),
+  notesWritten: boolean("notes_written").notNull().default(false),
+});

@@ -41,7 +41,7 @@ export function createApp({ google = null, sheets = createSheetsApi() }: AppOpti
 
   app.use("/days", daysRouter);
   app.use("/sets", setsRouter);
-  app.use("/day-exercises", dayExercisesRouter);
+  app.use("/day-exercises", dayExercisesRouter({ google, sheets }));
   app.use("/exercises", exercisesRouter);
   app.use("/progression", progressionRouter);
   app.use("/sheets", sheetsRouter(google, sheets));

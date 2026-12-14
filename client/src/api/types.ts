@@ -27,6 +27,14 @@ export type DayExercise = {
   notes: string | null; // the athlete's own notes, editable
   loggedText: string | null; // logged text from the sheet that wasn't numbers
   sets: WorkoutSet[];
+  sheet: SheetState | null; // null: not from a sheet (or imported before rows were written back)
+};
+
+// Is this row in the coach's sheet (#56)? Every save writes it; this says whether that worked.
+export type SheetState = {
+  pending: boolean; // the sheet is behind the app
+  message?: string | null; // why, after a save or "Write to sheet"
+  writing?: boolean; // a write is on its way (client only)
 };
 
 export type Day = {

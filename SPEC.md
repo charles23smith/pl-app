@@ -16,7 +16,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 2.5 kg, the smallest jump with standard plates (a different step can be chosen in Settings).
 7. **Smart prefill:** last week's weight for the same exercise, day number, row (which of that exercise's rows on the day, e.g. top set or back-off sets) and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +5 kg, bench +2.5 kg, deadlift +5 kg, accessory +0. Defaults are editable in Settings.
-8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
+8. **Google Sheets:** import the program (prescriptions) from the sheet. **Every save of a row writes it back** to that row's Weight, RPE and Notes cells, in the sheet's own style ("130", "225/245/245", "7/8/8"). Each row shows "✓ In the sheet", or "Not in the sheet yet" with why and a **Write to sheet** button. The app never overwrites what someone typed in the sheet, never writes into a row that moved, and never clears text it didn't write (#56).
 9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the pl-app icon, name, theme colour and splash screen, and no browser address bar.
 
 ## 3. Architecture & stack
@@ -52,6 +52,7 @@ Each training block from the coach is its own **program**, so importing a new bl
 | `programs` | id, user_id, name, created_at, spreadsheet_id NULL, sheet_tab_id NULL, sheet_tab_title NULL, keyword_misses NULL, category_corrections NULL | index on user_id |
 | `program_days` | id, program_id, week, day, name, note NULL (the coach's note on the day) | `UNIQUE(program_id, week, day)` |
 | `day_exercises` | One row of the coach's sheet (#55): back-to-back rows of the same exercise stay separate. id, day_id, exercise_id, position, coach_note NULL (bracketed text in the sheet), notes NULL (the athlete's, editable; the sheet's Notes column), logged_text NULL (logged cells that weren't numbers) | `UNIQUE(day_id, position)`; index on exercise_id; notes ≤ 2000 chars |
+| `sheet_rows` | One per day_exercise imported from a sheet (#56): day_exercise_id (PK), the Exercise/Prescribed/Weight/RPE/Notes cells (`*_cell`), the text each held as the app last knew it (`*_text`: at import, or what the app last wrote), and `*_written` (the app wrote it, so it may clear it again) | Rows imported before #56 have none: import the block again to write back |
 | `sets` | id, day_exercise_id, set_no, prescription NULL (as written), target_reps, target_reps_max, target_rpe, target_rpe_max, target_pct, weight, reps, rpe, completed_at, sheet_cell (the row's Weight cell, e.g. `C14`) | `UNIQUE(day_exercise_id, set_no)`; max ≥ min |
 
 Weights, increments, RPE and % values use `numeric`, so 2.5 kg and 0.5 kg steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
@@ -74,7 +75,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/days/last` | — | 200 the current program's last day (same shape), to look back once it's complete | 401, 404 (no program, or no sets) |
 | GET | `/days/:id` | — | 200 any training day of one of your programs (same shape); neighbours come from that day's program | 400, 401, 404 (missing, someone else's, or no sets) |
 | PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
-| PATCH | `/day-exercises/:id` | `{ notes?: string \| null, sets?: [{ id, weight, reps, rpe, completed }] }`, at least one | 200 `{ dayExerciseId, notes, sets }`: the whole row, saved in one transaction (notes trimmed; blank → null) | 400 (incl. a set not in this row), 401, 404 |
+| PATCH | `/day-exercises/:id` | `{ notes?: string \| null, sets?: [{ id, weight, reps, rpe, completed }] }`, at least one | 200 `{ dayExerciseId, notes, sets, sheet }`: the whole row, saved in one transaction (notes trimmed; blank → null), then written to the sheet. `sheet`: `{ pending, message }`, or null if the row isn't from a sheet; a failed write never fails the save | 400 (incl. a set not in this row), 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
 | GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
 | PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
@@ -83,7 +84,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/sheets/:spreadsheetId/tabs/:tabId/preview` | — | 200 the block parsed (saves nothing): `{ spreadsheet, tab, weeks: [{ week, label, cell, days: [{ day, name, note, exercises: [{ name, note, comments, loggedText, sets }] }] }], skipped, problems: [{ cell, where, message }], exercises: [{ name, category, matched, saved }] }` | 400, 401, 403, 404, 422 (no weeks in the tab), 502, 503 |
 | GET | `/sets/:id/prefill` *(Day 3)* | — | 200 `{ weight: number \| null }` | 401, 404 |
 | POST | `/sheets/:spreadsheetId/tabs/:tabId/import` | `{ categories: { [exerciseName]: category } }` | 201 `{ programId, weeks, days, exercises, sets, doneSets }`: the block read again and saved as a new program in one transaction | 400 (a category missing or invalid), 401, 403, 404, 409 (the sheet changed since the preview), 422, 502, 503 |
-| POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |
+| POST | `/day-exercises/:id/sheet` | — | 200 `{ sheet }`: writes the row to the sheet again ("Write to sheet") | 401, 404 |
 
 ## 6. User flow & UX
 0. **Install:** open the URL on the phone → Android: the **Install app** prompt; iPhone: Safari **Share → Add to Home Screen** → launch from the home-screen icon.
@@ -91,7 +92,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 2. **Return visit:** the session cookie is still valid, so the app opens straight to **Today**.
 3. **Log a set:** tap a set row → a bottom sheet opens, pre-filled with the logged value or the prefill → tap a weight chip or use ± → adjust reps/RPE → **Done**. The row is ticked off and the next set is highlighted.
 4. **Day finished:** the next time the app opens, Today moves on to the next day.
-5. **After training:** Settings → **Sync to Sheet** → a "N sets synced" message, or an error with a **Retry** button.
+5. **While training:** every **Save & mark done** also writes the row to the coach's sheet. The row shows "Writing to the sheet…", then "✓ In the sheet", or "Not in the sheet yet" with why and **Write to sheet**.
 
 **UX rules:** designed for a 375 px wide screen first, with tap targets of at least 44 px. It must feel like an app, not a web page: no browser bar; content kept clear of the notch and home indicator (`viewport-fit=cover` + `env(safe-area-inset-*)`); no pinch-zoom or pull-to-refresh bounce; no text highlighting when buttons are tapped; inputs at least 16 px so iOS doesn't zoom in on focus. Logging a set takes 3 taps or fewer in the common case. Saves show on screen immediately and roll back with a toast if they fail. A `401` sends you to Login.
 
@@ -117,6 +118,12 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | No program imported yet | `/days/today` → 404; the client shows "Import your program". |
 | Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
 | A day has no sets | It is ignored when choosing Today, and skipped by the arrows. |
+| A cell was changed in the sheet since the app imported or wrote it | Not overwritten. The row says "Weight was changed in the sheet, so it wasn't overwritten."; the other cells are still written. |
+| The coach moved rows (the row's Exercise or Prescribed cell no longer matches) | Nothing in that row is written: "this row moved in the sheet. Import the block again." |
+| The tab was renamed / deleted | Renamed: still found by its id and written. Deleted: "the tab this block came from is gone." |
+| Only view access to the sheet, Google down, or Google access expired | The save succeeds in the app; the row shows "Not in the sheet yet" with the reason and **Write to sheet**. Still shown after a reload (worked out from `sheet_rows`). |
+| Mark not done | Clears the cells the app wrote; text it didn't write ("3 plates 25 10 5") stays. |
+| Two saves of the same row at once | Written one after the other (row lock); the sheet ends with what's stored. |
 | By lift, on a day without one of the lifts | That tab isn't shown; the first tab the day has is shown. The chosen tab comes back on a day that has it. |
 | One weight per set, with a box left empty | That set isn't done and keeps no reps or RPE; the card shows "2 of 3 sets". With every box empty, the sheet asks for a weight (a bodyweight row uses one empty weight for all sets). |
 | A block imported before rows were kept apart (#55) | Its merged card lists each part ("1x6@4-5, 2x6@-12%") and still logs. Import the block again to get one card per row. |

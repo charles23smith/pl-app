@@ -13,6 +13,7 @@ const row = (name: string, category: Category, position: number): DayExercise =>
   notes: null,
   loggedText: null,
   sets: [],
+  sheet: null,
 })
 
 // A coach's day, in sheet order: an accessory first, then bench, then a top set and back-off for deadlift.

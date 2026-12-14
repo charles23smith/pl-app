@@ -210,6 +210,36 @@
   margin: var(--space-2) 0;
 }
 
+/* ---- Is the row in the coach's sheet? (#56) ---- */
+
+.sheet-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.sheet-status:empty {
+  display: none;
+}
+
+.sheet-status__text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.sheet-status__text--pending {
+  flex: 1 1 12rem;
+  color: var(--danger);
+}
+
+.sheet-status .link-button {
+  margin-left: calc(-1 * var(--space-2));
+  font-size: var(--text-sm);
+}
+
 /* ---- Checklist / By lift, and the lift tabs (#53) ---- */
 
 .layout-toggle {
