@@ -5,6 +5,7 @@ import { requireAuth } from "./middleware/requireAuth.js";
 import type { GoogleSignInConfig } from "./auth/google.js";
 import { authRouter } from "./routes/auth.js";
 import { googleAuthRouter } from "./routes/googleAuth.js";
+import { dayExercisesRouter } from "./routes/dayExercises.js";
 import { daysRouter } from "./routes/days.js";
 import { exercisesRouter } from "./routes/exercises.js";
 import { progressionRouter } from "./routes/progression.js";
@@ -40,6 +41,7 @@ export function createApp({ google = null, sheets = createSheetsApi() }: AppOpti
 
   app.use("/days", daysRouter);
   app.use("/sets", setsRouter);
+  app.use("/day-exercises", dayExercisesRouter);
   app.use("/exercises", exercisesRouter);
   app.use("/progression", progressionRouter);
   app.use("/sheets", sheetsRouter(google, sheets));

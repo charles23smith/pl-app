@@ -11,8 +11,9 @@ import {
 // Pure: cell values in, program and problems out. Nothing is saved here.
 //
 // The layout (#44):
-// - Weeks sit SIDE BY SIDE. Each is a block of 5 columns, "Week N" | Prescribed | Weight | RPE | Notes,
-//   with free-form scratch notes between blocks (ignored).
+// - Weeks sit SIDE BY SIDE. Each is a block of 5 columns, <heading> | Prescribed | Weight | RPE | Notes,
+//   with free-form scratch notes between blocks (ignored). The heading is usually "Week N", but not
+//   always ("Deload"): a block is recognised by "Prescribed" right next to its heading.
 // - A block with "Ignore this week" just above it (or in its heading) is skipped.
 // - In a block, days are stacked: a weekday heading ("Wednesday (1st DL/3rd BP)", sometimes with a
 //   coach's note in the next cells), exercise rows, blank rows. A rest day is a heading + "Rest".
@@ -52,6 +53,7 @@ const WEEK_HEADING = /^week\s*(\d+)\s*(?:\(.*\))?$/i;
 const WEEKDAY = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thur?s?|fri|sat|sun)\b/i;
 const REST = /^rest\b/i;
 const IGNORE = /\bignore\b/i;
+const PRESCRIBED = /^prescri/i;
 
 type Grid = { get(row: number, col: number): string; rows: number; cols: number };
 
@@ -91,7 +93,11 @@ export function parseProgram(values: string[][]): ParsedProgram {
 
   const weeks = finishWeeks(drafts, problems);
   if (weeks.length === 0 && problems.length === 0) {
-    problems.push({ cell: "A1", where: "Tab", message: 'No week found. Each week should start with a "Week 1" style cell.' });
+    problems.push({
+      cell: "A1",
+      where: "Tab",
+      message: 'No week found. Each week should start with a heading like "Week 1", with "Prescribed" in the next cell.',
+    });
   }
   // In sheet order (week blocks left to right, then top to bottom), so the list can be worked through
   // alongside the sheet.
@@ -103,13 +109,17 @@ export function parseProgram(values: string[][]): ParsedProgram {
 
 type Anchor = { row: number; col: number; endRow: number };
 
-// Every "Week N" cell, left to right (that's the order of the weeks). A block runs down to the next
-// "Week N" cell in the same column, or the end of the tab.
+// Every block heading, left to right (that's the order of the weeks): a cell with "Prescribed" right
+// next to it ("Week 1", "Deload"), or a "Week N" cell on its own. Only the cell IMMEDIATELY to the left
+// of "Prescribed" counts, so the previous block's "Notes" header is never taken for a heading.
+// A block runs down to the next heading in the same column, or the end of the tab.
 function findWeekHeadings(grid: Grid): Anchor[] {
   const found: { row: number; col: number }[] = [];
   for (let row = 0; row < grid.rows; row++) {
     for (let col = 0; col < grid.cols; col++) {
-      if (WEEK_HEADING.test(grid.get(row, col))) found.push({ row, col });
+      const cell = grid.get(row, col);
+      if (cell === "") continue;
+      if (PRESCRIBED.test(grid.get(row, col + 1)) || WEEK_HEADING.test(cell)) found.push({ row, col });
     }
   }
   found.sort((a, b) => a.col - b.col || a.row - b.row);
@@ -136,7 +146,7 @@ function findColumns(grid: Grid, row: number, col: number): Columns {
   };
   return {
     name: col,
-    prescribed: find(/^prescri/i, 1),
+    prescribed: find(PRESCRIBED, 1),
     weight: find(/^weight/i, 2),
     rpe: find(/^rpe/i, 3),
     notes: find(/^notes?/i, 4),

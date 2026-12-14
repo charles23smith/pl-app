@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
+import { patchNotes } from '../api/dayExercises'
 import { patchSet, type SetChanges } from '../api/sets'
 import type { Day, WorkoutSet } from '../api/types'
-import { findSet, replaceSet } from './daySets'
+import { findSet, replaceExercise, replaceSet } from './daySets'
 
 // Every state the Today screen can be in. One union instead of separate isLoading/error/data flags,
 // so impossible combinations (e.g. loading AND error) can't happen.
@@ -84,5 +85,32 @@ export function useToday(onUnauthorized: () => void) {
     }
   }
 
-  return { state, reload, saveSet, saveError, dismissSaveError: () => setSaveError(null) }
+  // Notes on an exercise, saved from the set sheet. Optimistic like a set: shown at once, put back with
+  // an explanation if the server says no.
+  const saveNotes = async (dayExerciseId: number, notes: string | null) => {
+    if (state.status !== 'ready') return
+    const exercise = state.day.exercises.find((e) => e.dayExerciseId === dayExerciseId)
+    if (!exercise) return
+    const previous = exercise.notes
+    const setNotes = (expected: string | null, next: string | null) =>
+      setState((current) =>
+        current.status === 'ready'
+          ? { ...current, day: replaceExercise(current.day, dayExerciseId, (e) => (e.notes === expected ? { ...e, notes: next } : e)) }
+          : current,
+      )
+
+    setSaveError(null)
+    setNotes(previous, notes)
+    try {
+      const saved = await patchNotes(dayExerciseId, notes)
+      setNotes(notes, saved.notes) // the server trims: use exactly what it stored
+    } catch (err) {
+      setNotes(notes, previous)
+      if (err instanceof ApiError && err.status === 401) return onUnauthorized()
+      const reason = err instanceof ApiError ? err.message : "Can't reach the server"
+      setSaveError(`Couldn't save the notes for ${exercise.name}: ${reason}. Your change was undone.`)
+    }
+  }
+
+  return { state, reload, saveSet, saveNotes, saveError, dismissSaveError: () => setSaveError(null) }
 }

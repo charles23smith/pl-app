@@ -8,11 +8,12 @@ type Props = {
   preview: ProgramPreview
   categories: Record<string, Category | null> // the user's choice per exercise, starting from the guesses
   onCategoryChange: (name: string, category: Category) => void
+  onImport: () => void
 }
 
 // The whole block as the app understood it, before anything is saved: what was skipped, which cells
 // need checking, each exercise's category (changeable), and every week, day and set.
-export function ImportPreview({ preview, categories, onCategoryChange }: Props) {
+export function ImportPreview({ preview, categories, onCategoryChange, onImport }: Props) {
   const summary = summarise(preview.weeks)
   const unchosen = preview.exercises.filter((e) => !categories[e.name]).length
 
@@ -28,6 +29,12 @@ export function ImportPreview({ preview, categories, onCategoryChange }: Props) 
             ? `Today will start at Week ${summary.next.week}, ${summary.next.name}.`
             : 'Every set is already logged.'}
         </p>
+        {preview.previousImport && (
+          <p className="preview__attention">
+            You imported this block on {new Date(preview.previousImport.importedAt).toLocaleDateString()}. Importing
+            it again starts a fresh copy from the sheet; sets logged only in the app stay with the old copy.
+          </p>
+        )}
         {preview.skipped.map((s) => (
           <p key={s.cell} className="preview__muted">
             Skipped “{s.label}” ({s.cell}): marked “Ignore this week”.
@@ -96,6 +103,24 @@ export function ImportPreview({ preview, categories, onCategoryChange }: Props) 
           <WeekDetails key={week.week} week={week} open={week.week === summary.next?.week} />
         ))}
       </section>
+
+      {/* Stays at the bottom of the screen while scrolling, so the main action is always in reach */}
+      <div className="preview__footer">
+        {unchosen > 0 && (
+          <p className="preview__attention" id="import-blocked">
+            Choose a category for {count(unchosen, 'exercise')} first.
+          </p>
+        )}
+        <button
+          type="button"
+          className="button import__primary"
+          disabled={unchosen > 0}
+          aria-describedby={unchosen > 0 ? 'import-blocked' : undefined}
+          onClick={onImport}
+        >
+          Import {count(summary.weeks, 'week')}
+        </button>
+      </div>
     </div>
   )
 }

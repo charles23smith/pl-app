@@ -97,6 +97,15 @@ export const programs = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Where an imported block came from (null for programs not imported from Sheets). The tab is kept
+    // by its id, which survives the tab being renamed; the title is what it was called at import.
+    spreadsheetId: text("spreadsheet_id"),
+    sheetTabId: integer("sheet_tab_id"),
+    sheetTabTitle: text("sheet_tab_title"),
+    // How well the keyword categoriser did on this import: exercises no keyword matched, and guesses
+    // the user changed. If these grow, the typo-tolerant fallback is worth building.
+    keywordMisses: integer("keyword_misses"),
+    categoryCorrections: integer("category_corrections"),
   },
   (t) => [index("programs_user_id_idx").on(t.userId)],
 );
@@ -111,6 +120,7 @@ export const programDays = pgTable(
     week: integer("week").notNull(),
     day: integer("day").notNull(),
     name: text("name").notNull(),
+    note: text("note"), // the coach's note on the day heading, e.g. "*lmk if you'd rather…"
   },
   (t) => [
     unique("program_days_program_week_day_unique").on(t.programId, t.week, t.day),
@@ -131,11 +141,18 @@ export const dayExercises = pgTable(
       .notNull()
       .references(() => exercises.id, { onDelete: "cascade" }),
     position: integer("position").notNull(), // not "order": that's a reserved SQL word
+    coachNote: text("coach_note"), // the bracketed part of the name in the sheet: "Belt Squat (Make it squatty)"
+    // The athlete's own notes on this exercise for the day ("wrist wraps helped"): the sheet's Notes
+    // column on import, and editable in the app.
+    notes: text("notes"),
+    // Logged cells from the sheet that weren't numbers ("3 plates 25 10 5"), kept as written.
+    loggedText: text("logged_text"),
   },
   (t) => [
     unique("day_exercises_day_position_unique").on(t.dayId, t.position),
     index("day_exercises_exercise_id_idx").on(t.exerciseId), // recent-weights lookup by exercise
     check("day_exercises_position_check", sql`${t.position} >= 1`),
+    check("day_exercises_notes_length_check", sql`char_length(${t.notes}) <= 2000`),
   ],
 );
 
@@ -148,14 +165,19 @@ export const sets = pgTable(
       .notNull()
       .references(() => dayExercises.id, { onDelete: "cascade" }),
     setNo: integer("set_no").notNull(),
-    targetReps: integer("target_reps"),
-    targetRpe: numeric("target_rpe", { precision: 3, scale: 1, mode: "number" }),
+    // The coach's prescription exactly as written ("1x1@+10-15kg of top"). The numbers below are what
+    // could be read from it; the rest (a %, "go up") is only in this text.
+    prescription: text("prescription"),
+    targetReps: integer("target_reps"), // a rep range "8-10" is target_reps 8, target_reps_max 10
+    targetRepsMax: integer("target_reps_max"),
+    targetRpe: numeric("target_rpe", { precision: 3, scale: 1, mode: "number" }), // range: up to target_rpe_max
+    targetRpeMax: numeric("target_rpe_max", { precision: 3, scale: 1, mode: "number" }),
     targetPct: numeric("target_pct", { precision: 5, scale: 2, mode: "number" }),
     weight: numeric("weight", { precision: 6, scale: 2, mode: "number" }),
     reps: integer("reps"),
     rpe: numeric("rpe", { precision: 3, scale: 1, mode: "number" }),
     completedAt: timestamp("completed_at", { withTimezone: true }), // null = not done yet
-    sheetCell: text("sheet_cell"), // e.g. "Week3!E12": where this set's result goes in the sheet
+    sheetCell: text("sheet_cell"), // e.g. "C14", in the program's tab: the Weight cell of this set's row
   },
   (t) => [
     unique("sets_day_exercise_set_no_unique").on(t.dayExerciseId, t.setNo),
@@ -164,5 +186,7 @@ export const sets = pgTable(
     check("sets_reps_check", sql`${t.reps} >= 0`),
     check("sets_rpe_check", sql`${t.rpe} between 1 and 10`),
     check("sets_target_rpe_check", sql`${t.targetRpe} between 1 and 10`),
+    check("sets_target_rpe_max_check", sql`${t.targetRpeMax} between 1 and 10 and ${t.targetRpeMax} >= ${t.targetRpe}`),
+    check("sets_target_reps_max_check", sql`${t.targetRepsMax} >= ${t.targetReps}`),
   ],
 );

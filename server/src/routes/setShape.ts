@@ -6,8 +6,11 @@ import { sets } from "../db/schema.js";
 export const setColumns = {
   id: sets.id,
   setNo: sets.setNo,
+  prescription: sets.prescription,
   targetReps: sets.targetReps,
+  targetRepsMax: sets.targetRepsMax,
   targetRpe: sets.targetRpe,
+  targetRpeMax: sets.targetRpeMax,
   targetPct: sets.targetPct,
   weight: sets.weight,
   reps: sets.reps,
@@ -17,7 +20,18 @@ export const setColumns = {
 
 export type SetRow = Pick<
   typeof sets.$inferSelect,
-  "id" | "setNo" | "targetReps" | "targetRpe" | "targetPct" | "weight" | "reps" | "rpe" | "completedAt"
+  | "id"
+  | "setNo"
+  | "prescription"
+  | "targetReps"
+  | "targetRepsMax"
+  | "targetRpe"
+  | "targetRpeMax"
+  | "targetPct"
+  | "weight"
+  | "reps"
+  | "rpe"
+  | "completedAt"
 >;
 
 // The client only needs to know whether a set is done, not when.

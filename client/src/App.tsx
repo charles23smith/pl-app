@@ -74,7 +74,11 @@ function App({ loginError }: { loginError?: string }) {
             </button>
           </header>
           {screen === 'import' ? (
-            <ImportScreen onBack={() => setScreen('today')} onUnauthorized={handleSessionExpired} />
+            <ImportScreen
+              onBack={() => setScreen('today')}
+              onImported={() => setScreen('today')} // Today loads the new program: it's now the newest
+              onUnauthorized={handleSessionExpired}
+            />
           ) : (
             <TodayScreen onUnauthorized={handleSessionExpired} onImport={() => setScreen('import')} />
           )}

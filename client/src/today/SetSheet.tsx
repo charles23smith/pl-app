@@ -9,7 +9,7 @@ import './set-sheet.css'
 type Props = {
   exercise: DayExercise
   set: WorkoutSet
-  onSave: (changes: SetChanges) => void
+  onSave: (changes: SetChanges, notes: string | null) => void // notes: the exercise's, trimmed (blank → null)
   onClose: () => void
 }
 
@@ -18,6 +18,10 @@ type Props = {
 export function SetSheet({ exercise, set, onSave, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [fields, setFields] = useState(() => initialFields(set))
+  // Notes belong to the exercise (like the Notes cell of its row in the coach's sheet), so every set
+  // of it shows the same notes.
+  const [notes, setNotes] = useState(exercise.notes ?? '')
+  const notesId = useId()
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -30,7 +34,7 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
       setError(parsed.error)
       return
     }
-    onSave({ ...parsed.values, completed })
+    onSave({ ...parsed.values, completed }, notes.trim() || null)
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -147,6 +151,19 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
             />
           </label>
         </div>
+
+        <label htmlFor={notesId} className="set-sheet__notes-label">
+          Notes for {exercise.name}
+        </label>
+        <textarea
+          id={notesId}
+          className="set-sheet__notes"
+          rows={2}
+          maxLength={2000} // the same limit as the server
+          placeholder="How it felt, what to change…"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
 
         {error && (
           <p className="set-sheet__error" role="alert">

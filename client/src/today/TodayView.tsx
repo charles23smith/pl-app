@@ -83,6 +83,7 @@ function DayView({ day, onSelectSet, saveError, onDismissSaveError }: { day: Day
           Week {day.week} · Day {day.day}
         </p>
         <h1>{day.name}</h1>
+        {day.note && <p className="today-note">{day.note}</p>}
         <p className="today-progress">
           {done} of {allSets.length} sets done
         </p>
@@ -109,11 +110,19 @@ function ExerciseCard({ exercise, onSelectSet }: { exercise: DayExercise; onSele
         <h2 id={`exercise-${exercise.dayExerciseId}`}>{exercise.name}</h2>
         <span className={`chip chip--${exercise.category}`}>{exercise.category}</span>
       </div>
+      {exercise.coachNote && <p className="exercise-card__coach-note">{exercise.coachNote}</p>}
       <ol className="set-list">
         {exercise.sets.map((set) => (
           <SetRow key={set.id} set={set} onSelect={() => onSelectSet(set.id)} />
         ))}
       </ol>
+      {/* Notes are written in the set sheet; the card shows them */}
+      {(exercise.notes || exercise.loggedText) && (
+        <div className="notes">
+          {exercise.notes && <p className="notes__text">{exercise.notes}</p>}
+          {exercise.loggedText && <p className="notes__logged">Logged in the sheet as: {exercise.loggedText}</p>}
+        </div>
+      )}
     </section>
   )
 }

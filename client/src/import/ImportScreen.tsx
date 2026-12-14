@@ -7,6 +7,7 @@ import {
   getPickerConfig,
   getPreview,
   getSpreadsheet,
+  importBlock,
   NEEDS_GOOGLE_STATUS,
   type ProgramPreview,
   type SpreadsheetInfo,
@@ -25,12 +26,12 @@ type ImportState =
 
 type Props = {
   onBack: () => void
+  onImported: () => void // saved: show Today
   onUnauthorized: () => void // 401: the app session expired
 }
 
-// Importing (#44): choose the spreadsheet → choose the block (tab, newest first) → preview it.
-// Saving the previewed block comes next.
-export function ImportScreen({ onBack, onUnauthorized }: Props) {
+// Importing (#44): choose the spreadsheet → choose the block (tab, newest first) → preview → import.
+export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
   const [state, setState] = useState<ImportState>({ status: 'idle' })
 
   function fail(err: unknown, retry: () => void, back: Chosen | null) {
@@ -69,6 +70,20 @@ export function ImportScreen({ onBack, onUnauthorized }: Props) {
       setState({ status: 'preview', sheet, tabId, preview, categories })
     } catch (err) {
       fail(err, () => previewBlock({ sheet, tabId }), { sheet, tabId })
+    }
+  }
+
+  async function save(current: Extract<ImportState, { status: 'preview' }>) {
+    const { sheet, tabId, preview, categories } = current
+    // Every exercise has a category by now (the button is disabled until then).
+    const chosen = Object.fromEntries(Object.entries(categories).filter((e): e is [string, Category] => e[1] !== null))
+    try {
+      setState({ status: 'busy', message: `Importing “${preview.tab.title}”…` })
+      await importBlock(sheet.id, tabId, chosen)
+      onImported()
+    } catch (err) {
+      // "Back" returns to the block choice; Try again re-reads and saves with the same choices.
+      fail(err, () => save(current), { sheet, tabId })
     }
   }
 
@@ -169,6 +184,7 @@ export function ImportScreen({ onBack, onUnauthorized }: Props) {
           onCategoryChange={(name, category) =>
             setState({ ...state, categories: { ...state.categories, [name]: category } })
           }
+          onImport={() => save(state)}
         />
       )}
     </main>

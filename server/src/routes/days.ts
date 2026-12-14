@@ -52,9 +52,12 @@ daysRouter.get("/today", async (req, res) => {
   // 4. Load the whole day in ONE query (not one query per exercise), already in display order.
   const rows = await db
     .select({
-      day: { id: programDays.id, week: programDays.week, day: programDays.day, name: programDays.name },
+      day: { id: programDays.id, week: programDays.week, day: programDays.day, name: programDays.name, note: programDays.note },
       dayExerciseId: dayExercises.id,
       position: dayExercises.position,
+      coachNote: dayExercises.coachNote,
+      notes: dayExercises.notes,
+      loggedText: dayExercises.loggedText,
       exercise: { id: exercises.id, name: exercises.name, category: exercises.category },
       set: setColumns,
     })
@@ -69,9 +72,12 @@ daysRouter.get("/today", async (req, res) => {
 });
 
 type Row = {
-  day: { id: number; week: number; day: number; name: string };
+  day: { id: number; week: number; day: number; name: string; note: string | null };
   dayExerciseId: number;
   position: number;
+  coachNote: string | null;
+  notes: string | null;
+  loggedText: string | null;
   exercise: { id: number; name: string; category: string };
   set: SetRow | null;
 };
@@ -85,6 +91,9 @@ function toDayResponse(rows: Row[]) {
     name: string;
     category: string;
     position: number;
+    coachNote: string | null;
+    notes: string | null;
+    loggedText: string | null;
     sets: object[];
   }>();
 
@@ -97,6 +106,9 @@ function toDayResponse(rows: Row[]) {
         name: row.exercise.name,
         category: row.exercise.category,
         position: row.position,
+        coachNote: row.coachNote,
+        notes: row.notes,
+        loggedText: row.loggedText,
         sets: [],
       };
       exercisesById.set(row.dayExerciseId, entry);
