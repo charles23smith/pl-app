@@ -1,7 +1,7 @@
 // Fills the local database with realistic test data. Run with: npm run seed
 // It WIPES every table first, so running it twice gives the same result (no duplicates).
 import "dotenv/config";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "../auth/password.js";
 import { sql } from "drizzle-orm";
 import { type Category, DEFAULT_INCREMENTS } from "../defaults.js";
 import { db, pool } from "./index.js";
@@ -93,7 +93,7 @@ async function seed() {
     throw new Error("Refusing to seed: NODE_ENV is production.");
   }
 
-  const passwordHash = await bcrypt.hash(TEST_PASSWORD, 12);
+  const passwordHash = await hashPassword(TEST_PASSWORD); // same hashing as real registration
   const loggedAt = new Date(Date.now() - 24 * 60 * 60 * 1000); // Day 1 was trained yesterday
 
   // One transaction: if anything fails, the wipe is undone too and the old data stays.
