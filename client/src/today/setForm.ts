@@ -48,17 +48,3 @@ export function weightValue(text: string): number | null {
   const value = toNumber(text)
   return typeof value === 'number' ? value : null
 }
-
-// Starting values for the fields: what's already logged, otherwise the target reps (one less thing to type).
-export function initialFields(set: {
-  weight: number | null
-  reps: number | null
-  rpe: number | null
-  targetReps: number | null
-}): SetFormFields {
-  return {
-    weight: set.weight?.toString() ?? '',
-    reps: (set.reps ?? set.targetReps)?.toString() ?? '',
-    rpe: set.rpe?.toString() ?? '',
-  }
-}

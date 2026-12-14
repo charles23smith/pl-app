@@ -12,10 +12,10 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
 2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
 3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped. Arrows step to the previous or next day, logged or not, and "Back to today" returns.
-4. **Tap-to-log:** enter weight, reps and RPE for a set, and mark it done.
+4. **Tap-to-log:** each card is one row of the coach's sheet, shown as written ("3x8@7"). Tap it to log the row like the sheet does: one weight for every set ("130") or one per set ("225/245/245"; an empty box = a set not done), one reps and one RPE for the row, and the row's notes. The card then shows what was logged in the sheet's style: "225/245/245 kg @ 8".
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 2.5 kg, the smallest jump with standard plates (a different step can be chosen in Settings).
-7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +5 kg, bench +2.5 kg, deadlift +5 kg, accessory +0. Defaults are editable in Settings.
+7. **Smart prefill:** last week's weight for the same exercise, day number, row (which of that exercise's rows on the day, e.g. top set or back-off sets) and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +5 kg, bench +2.5 kg, deadlift +5 kg, accessory +0. Defaults are editable in Settings.
 8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
 9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the pl-app icon, name, theme colour and splash screen, and no browser address bar.
 
@@ -51,7 +51,7 @@ Each training block from the coach is its own **program**, so importing a new bl
 | `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
 | `programs` | id, user_id, name, created_at, spreadsheet_id NULL, sheet_tab_id NULL, sheet_tab_title NULL, keyword_misses NULL, category_corrections NULL | index on user_id |
 | `program_days` | id, program_id, week, day, name, note NULL (the coach's note on the day) | `UNIQUE(program_id, week, day)` |
-| `day_exercises` | id, day_id, exercise_id, position, coach_note NULL (bracketed text in the sheet), notes NULL (the athlete's, editable; the sheet's Notes column), logged_text NULL (logged cells that weren't numbers) | `UNIQUE(day_id, position)`; index on exercise_id; notes ≤ 2000 chars |
+| `day_exercises` | One row of the coach's sheet (#55): back-to-back rows of the same exercise stay separate. id, day_id, exercise_id, position, coach_note NULL (bracketed text in the sheet), notes NULL (the athlete's, editable; the sheet's Notes column), logged_text NULL (logged cells that weren't numbers) | `UNIQUE(day_id, position)`; index on exercise_id; notes ≤ 2000 chars |
 | `sets` | id, day_exercise_id, set_no, prescription NULL (as written), target_reps, target_reps_max, target_rpe, target_rpe_max, target_pct, weight, reps, rpe, completed_at, sheet_cell (the row's Weight cell, e.g. `C14`) | `UNIQUE(day_exercise_id, set_no)`; max ≥ min |
 
 Weights, increments, RPE and % values use `numeric`, so 2.5 kg and 0.5 kg steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
@@ -74,7 +74,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/days/last` | — | 200 the current program's last day (same shape), to look back once it's complete | 401, 404 (no program, or no sets) |
 | GET | `/days/:id` | — | 200 any training day of one of your programs (same shape); neighbours come from that day's program | 400, 401, 404 (missing, someone else's, or no sets) |
 | PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
-| PATCH | `/day-exercises/:id` | `{ notes: string \| null }` | 200 `{ dayExerciseId, notes }` (trimmed; blank → null) | 400, 401, 404 |
+| PATCH | `/day-exercises/:id` | `{ notes?: string \| null, sets?: [{ id, weight, reps, rpe, completed }] }`, at least one | 200 `{ dayExerciseId, notes, sets }`: the whole row, saved in one transaction (notes trimmed; blank → null) | 400 (incl. a set not in this row), 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
 | GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
 | PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
@@ -117,6 +117,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | No program imported yet | `/days/today` → 404; the client shows "Import your program". |
 | Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
 | A day has no sets | It is ignored when choosing Today, and skipped by the arrows. |
+| One weight per set, with a box left empty | That set isn't done and keeps no reps or RPE; the card shows "2 of 3 sets". With every box empty, the sheet asks for a weight (a bodyweight row uses one empty weight for all sets). |
+| A block imported before rows were kept apart (#55) | Its merged card lists each part ("1x6@4-5, 2x6@-12%") and still logs. Import the block again to get one card per row. |
 | Stepping past the first or last day | The arrow is shown as disabled and does nothing; focus stays on it. |
 | Program complete, but you want to look back | "Look back at the last day" opens `/days/last`; the arrows work from there. |
 | A step to another day fails | The current day stays on screen with "Couldn't open that day: …"; the arrows still work. |

@@ -66,6 +66,10 @@ const parsed = parseProgram(realisticTab());
 const week = (n: number) => parsed.weeks.find((w) => w.week === n) as ImportedWeek;
 const exercise = (w: number, d: number, name: string) =>
   week(w).days.find((x) => x.day === d)!.exercises.find((e) => e.name === name)!;
+// Every row of that exercise on the day (a top set and its back-off rows), and all their sets in order.
+const rowsOf = (w: number, d: number, name: string) =>
+  week(w).days.find((x) => x.day === d)!.exercises.filter((e) => e.name === name);
+const setsOf = (w: number, d: number, name: string) => rowsOf(w, d, name).flatMap((e) => e.sets);
 
 describe("weeks", () => {
   it("are read left to right, skipping the ignored block, and numbered by position", () => {
@@ -149,15 +153,26 @@ describe("days", () => {
 });
 
 describe("exercises and sets", () => {
-  it("consecutive rows of the same exercise become one exercise with all its sets", () => {
-    const dl = exercise(3, 1, "Comp Deadlift");
-    expect(dl.sets.map((s) => [s.setNo, s.prescription])).toEqual([
-      [1, "1x1@10kg more than top"],
-      [2, "1x4@5"],
-      [3, "2x4@-14%"],
-      [4, "2x4@-14%"],
+  it("each sheet row is its own exercise, so a top set and its back-off rows stay apart (#55)", () => {
+    expect(rowsOf(3, 1, "Comp Deadlift").map((e) => e.sets.map((s) => [s.setNo, s.prescription]))).toEqual([
+      [[1, "1x1@10kg more than top"]],
+      [[1, "1x4@5"]],
+      [
+        [1, "2x4@-14%"],
+        [2, "2x4@-14%"],
+      ],
     ]);
-    expect(week(3).days[0].exercises.map((e) => e.name)).toEqual(["Comp Deadlift", "Belt Squat", "TBar Row"]);
+    expect(week(3).days[0].exercises.map((e) => e.name)).toEqual([
+      "Comp Deadlift",
+      "Comp Deadlift",
+      "Comp Deadlift",
+      "Belt Squat",
+      "TBar Row",
+    ]);
+  });
+
+  it("a bracketed note stays on its own row", () => {
+    expect(rowsOf(3, 1, "Comp Deadlift").map((e) => e.note)).toEqual(["Ascending", null, null]);
   });
 
   it("text in brackets becomes the exercise's note", () => {
@@ -171,21 +186,21 @@ describe("exercises and sets", () => {
   });
 
   it("each set remembers its row's Weight cell (for writing results back later)", () => {
-    expect(exercise(2, 1, "Comp Deadlift").sets.map((s) => s.cell)).toEqual(["Q4", "Q5", "Q6", "Q6"]);
+    expect(rowsOf(2, 1, "Comp Deadlift").map((e) => e.sets.map((s) => s.cell))).toEqual([["Q4"], ["Q5"], ["Q6", "Q6"]]);
     expect(exercise(1, 3, "Stiff Leg Deadlift").sets[0].cell).toBe("C20");
   });
 });
 
 describe("logged results", () => {
   it("weights and RPEs are read per set", () => {
-    expect(exercise(1, 1, "Comp Deadlift").sets.map((s) => [s.weight, s.rpe])).toEqual([
+    expect(setsOf(1, 1, "Comp Deadlift").map((s) => [s.weight, s.rpe])).toEqual([
       [240, 6],
       [195, 5],
       [205, null],
       [205, null],
     ]);
     expect(exercise(1, 2, "Machine Press").sets.map((s) => s.weight)).toEqual([225, 245, 245]);
-    expect(exercise(1, 2, "Comp Bench").sets.map((s) => [s.weight, s.rpe])).toEqual([
+    expect(setsOf(1, 2, "Comp Bench").map((s) => [s.weight, s.rpe])).toEqual([
       [125, 6.5],
       [110, 6.5],
     ]);
@@ -208,14 +223,15 @@ describe("logged results", () => {
   });
 
   it("N/A is skipped, not reported", () => {
-    expect(exercise(2, 1, "Comp Deadlift").sets[2]).toMatchObject({ done: true, weight: 210, rpe: null });
+    expect(setsOf(2, 1, "Comp Deadlift")[2]).toMatchObject({ done: true, weight: 210, rpe: null });
     expect(parsed.problems.filter((p) => p.cell.startsWith("R"))).toEqual([]);
   });
 });
 
 describe("what's already done", () => {
+  // Exercise name → done flags of all its sets that day (its rows joined, in order).
   const doneIn = (w: number, d: number) =>
-    Object.fromEntries(week(w).days[d - 1].exercises.map((e) => [e.name, e.sets.map((s) => s.done)]));
+    Object.fromEntries(week(w).days[d - 1].exercises.map((e) => [e.name, setsOf(w, d, e.name).map((s) => s.done)]));
 
   it("days before the last logged day are done, even rows left blank (skipped)", () => {
     expect(doneIn(1, 2)["Preacher Curl Machine"]).toEqual([true, true, true]);

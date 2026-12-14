@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { Day, DayExercise, WorkoutSet } from '../api/types'
-import { formatLogged, formatTarget } from './format'
+import type { Day, DayExercise } from '../api/types'
+import { formatRowLogged, formatRowTarget, rowProgress } from './format'
 import type { DayTarget, TodayState } from './useToday'
 import './today.css'
 
@@ -8,14 +8,14 @@ type Props = {
   state: TodayState
   onRetry: () => void
   onImport: () => void
-  onSelectSet: (setId: number) => void // tap a set → open the logging sheet
+  onSelectRow: (dayExerciseId: number) => void // tap a row → open the logging sheet
   onShowDay: (target: DayTarget) => void // step to another day
   navigating: boolean // a step to another day is on its way
   actionError: string | null
   onDismissActionError: () => void
 }
 
-type DayActions = Pick<Props, 'onSelectSet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
+type DayActions = Pick<Props, 'onSelectRow' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
 export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
@@ -79,7 +79,7 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
   )
 }
 
-function DayView({ day, onSelectSet, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
+function DayView({ day, onSelectRow, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
 
@@ -116,7 +116,7 @@ function DayView({ day, onSelectSet, onShowDay, navigating, actionError, onDismi
         </div>
       )}
       {day.exercises.map((exercise) => (
-        <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectSet={onSelectSet} />
+        <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} />
       ))}
     </main>
   )
@@ -138,7 +138,8 @@ function DayArrow({ label, symbol, dayId, onShowDay }: { label: string; symbol: 
   )
 }
 
-function ExerciseCard({ exercise, onSelectSet }: { exercise: DayExercise; onSelectSet: (setId: number) => void }) {
+// One card = one row of the coach's sheet (#55): the prescription as written, and one tap target to log it.
+function ExerciseCard({ exercise, onSelectRow }: { exercise: DayExercise; onSelectRow: (dayExerciseId: number) => void }) {
   return (
     <section className="exercise-card" aria-labelledby={`exercise-${exercise.dayExerciseId}`}>
       <div className="exercise-card__header">
@@ -146,12 +147,10 @@ function ExerciseCard({ exercise, onSelectSet }: { exercise: DayExercise; onSele
         <span className={`chip chip--${exercise.category}`}>{exercise.category}</span>
       </div>
       {exercise.coachNote && <p className="exercise-card__coach-note">{exercise.coachNote}</p>}
-      <ol className="set-list">
-        {exercise.sets.map((set) => (
-          <SetRow key={set.id} set={set} onSelect={() => onSelectSet(set.id)} />
-        ))}
-      </ol>
-      {/* Notes are written in the set sheet; the card shows them */}
+      <div className="set-list">
+        <RowButton exercise={exercise} onSelect={() => onSelectRow(exercise.dayExerciseId)} />
+      </div>
+      {/* Notes are written in the logging sheet; the card shows them */}
       {(exercise.notes || exercise.loggedText) && (
         <div className="notes">
           {exercise.notes && <p className="notes__text">{exercise.notes}</p>}
@@ -163,26 +162,24 @@ function ExerciseCard({ exercise, onSelectSet }: { exercise: DayExercise; onSele
 }
 
 // The whole row is one <button>: a big tap target that also works with a keyboard and screen readers.
-function SetRow({ set, onSelect }: { set: WorkoutSet; onSelect: () => void }) {
-  const logged = formatLogged(set)
+function RowButton({ exercise, onSelect }: { exercise: DayExercise; onSelect: () => void }) {
+  const { done, total } = rowProgress(exercise.sets)
+  const allDone = total > 0 && done === total
+  const partly = done > 0 && !allDone
+  const logged = formatRowLogged(exercise.sets)
   return (
-    <li>
-      <button type="button" className={set.completed ? 'set-row set-row--done' : 'set-row'} onClick={onSelect}>
-        <span className="set-row__number" aria-hidden="true">
-          {set.completed ? '✓' : set.setNo}
-        </span>
-        <span className="set-row__text">
-          <span className="set-row__target">
-            <span className="visually-hidden">Set {set.setNo}: </span>
-            {formatTarget(set)}
-          </span>
-          <span className="set-row__logged">{logged ?? 'Not logged'}</span>
-        </span>
-        {/* Status in words as well as colour/icon, for screen readers and colour-blind users */}
-        <span className={set.completed ? 'set-row__status' : 'set-row__status visually-hidden'}>
-          {set.completed ? 'Done' : 'Not done'}
-        </span>
-      </button>
-    </li>
+    <button type="button" className={allDone ? 'set-row set-row--done' : 'set-row'} onClick={onSelect}>
+      <span className={partly ? 'set-row__number set-row__number--partly' : 'set-row__number'} aria-hidden="true">
+        {allDone ? '✓' : partly ? `${done}/${total}` : ''}
+      </span>
+      <span className="set-row__text">
+        <span className="set-row__target">{formatRowTarget(exercise.sets)}</span>
+        <span className="set-row__logged">{logged ?? (allDone ? 'Done' : 'Not logged')}</span>
+      </span>
+      {/* Status in words as well as colour/icon, for screen readers and colour-blind users */}
+      <span className={done > 0 ? 'set-row__status' : 'set-row__status visually-hidden'}>
+        {allDone ? 'Done' : partly ? `${done} of ${total} sets` : 'Not done'}
+      </span>
+    </button>
   )
 }

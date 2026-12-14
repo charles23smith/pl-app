@@ -4,19 +4,33 @@ import type { WorkoutSet } from '../api/types'
 // written in one place: a later lb/kg setting would only need to change what this is.
 export const WEIGHT_UNIT = 'kg'
 
-// "5 reps @ RPE 7.5" / "8–10 reps @ RPE 5–6" / "1 rep @ +10-15kg of top" / "8 reps @ 70%" / "5 reps"
-// An intensity that isn't an RPE (a %, "go up") is shown exactly as the coach wrote it.
-export function formatTarget(set: WorkoutSet): string {
-  const repRange = range(set.targetReps, set.targetRepsMax)
-  const reps = repRange === null ? '' : `${repRange} ${repRange === '1' ? 'rep' : 'reps'}`
+// One card on Today is one row of the coach's sheet (#55), so it's described the way the sheet does.
+
+// What was prescribed, exactly as the sheet says it: "3x10@9", "1x1@10kg more than top".
+// Sets without sheet text (days built by hand) are written the same way: "5x5 @ 75%", "3x8 @ RPE 7".
+// A block imported before #55 merged back-to-back rows into one exercise; each part is listed:
+// "1x1@8, 2x4@-14%".
+export function formatRowTarget(sets: WorkoutSet[]): string {
+  const parts: { key: string; count: number; first: WorkoutSet }[] = []
+  for (const set of sets) {
+    const key = set.prescription ?? targetKey(set)
+    const last = parts.at(-1)
+    if (last && last.key === key) last.count++
+    else parts.push({ key, count: 1, first: set })
+  }
+  if (parts.length === 0) return 'No target'
+  return parts.map((p) => p.first.prescription ?? builtTarget(p.count, p.first)).join(', ')
+}
+
+const targetKey = (s: WorkoutSet) => JSON.stringify([s.targetReps, s.targetRepsMax, s.targetRpe, s.targetRpeMax, s.targetPct])
+
+// 5 sets of 5 at 75% → "5x5 @ 75%"; 3 sets of 8–10 at RPE 9 → "3x8–10 @ RPE 9"
+function builtTarget(count: number, set: WorkoutSet): string {
+  const reps = range(set.targetReps, set.targetRepsMax)
   const intensity =
-    set.targetRpe !== null
-      ? `RPE ${range(set.targetRpe, set.targetRpeMax)}`
-      : set.targetPct !== null
-        ? `${set.targetPct}%`
-        : writtenIntensity(set.prescription)
-  if (reps && intensity) return `${reps} @ ${intensity}`
-  return reps || intensity || 'No target'
+    set.targetRpe !== null ? `RPE ${range(set.targetRpe, set.targetRpeMax)}` : set.targetPct !== null ? `${set.targetPct}%` : ''
+  const volume = reps === null ? `${count} ${count === 1 ? 'set' : 'sets'}` : `${count}x${reps}`
+  return intensity ? `${volume} @ ${intensity}` : volume
 }
 
 // 8, 10 → "8–10"; 8, 8 or 8, null → "8"
@@ -25,19 +39,27 @@ function range(low: number | null, high: number | null): string | null {
   return high !== null && high !== low ? `${low}–${high}` : `${low}`
 }
 
-// "2x4@-14%" → "-14%"
-function writtenIntensity(prescription: string | null): string {
-  const at = prescription?.indexOf('@') ?? -1
-  return at === -1 ? '' : prescription!.slice(at + 1).trim()
+// What was logged, written like the sheet's Weight and RPE cells: "130 kg", "225/245/245 kg @ 8".
+// Reps are shown when they differ from the target, or when there's no weight (bodyweight: "× 10").
+// null when nothing is logged.
+export function formatRowLogged(sets: WorkoutSet[]): string | null {
+  const weights = perSet(sets.map((s) => s.weight))
+  const repsDiffer = sets.some((s) => s.reps !== null && s.reps !== s.targetReps)
+  const reps = repsDiffer || weights === null ? perSet(sets.map((s) => s.reps)) : null
+  const rpe = perSet(sets.map((s) => s.rpe))
+  const parts = [weights && `${weights} ${WEIGHT_UNIT}`, reps && `× ${reps}`, rpe && `@ ${rpe}`].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
-// "182.5 kg × 4 @ 8" / "× 10" (bodyweight) / null when nothing is logged yet
-export function formatLogged(set: WorkoutSet): string | null {
-  if (set.weight === null && set.reps === null && set.rpe === null) return null
-  const parts = [
-    set.weight !== null ? `${set.weight} ${WEIGHT_UNIT}` : '',
-    set.reps !== null ? `× ${set.reps}` : '',
-    set.rpe !== null ? `@ ${set.rpe}` : '',
-  ]
-  return parts.filter(Boolean).join(' ')
+// One value per set → "130" when they're all the same, "225/245/245" when not ("–" for a set without
+// one), null when no set has one.
+function perSet(values: (number | null)[]): string | null {
+  if (values.every((v) => v === null)) return null
+  if (values.every((v) => v === values[0])) return String(values[0])
+  return values.map((v) => (v === null ? '–' : String(v))).join('/')
+}
+
+// How much of the row is done.
+export function rowProgress(sets: WorkoutSet[]): { done: number; total: number } {
+  return { done: sets.filter((s) => s.completed).length, total: sets.length }
 }

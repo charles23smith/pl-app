@@ -128,10 +128,6 @@
   border-radius: var(--radius-sm);
 }
 
-.set-list li + li {
-  margin-top: var(--space-1);
-}
-
 .set-row:active {
   background: var(--surface-raised); /* instant feedback on tap */
 }
@@ -151,6 +147,11 @@
   background: var(--surface-raised);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.set-row__number--partly {
+  font-size: var(--text-sm); /* "2/3" fits the circle */
+  font-weight: 500;
 }
 
 .set-row__text {

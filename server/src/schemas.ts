@@ -85,13 +85,31 @@ export type PatchSet = z.infer<typeof patchSetBody>;
 
 // ---- Day exercises ----
 
-// Notes on one exercise for the day. Trimmed; empty means "no notes" (null), so clearing works.
-// Same 2000-character cap as the database check.
-export const patchDayExerciseBody = z.strictObject({
-  notes: z
-    .string({ error: "notes must be text or null" })
-    .trim()
-    .max(2000, "Notes must be at most 2000 characters")
-    .transform((s) => s || null)
-    .nullable(),
-});
+// Saving one row of the day (one sheet row, #55): its sets and/or its notes, at least one of the two.
+// notes: trimmed; empty means "no notes" (null), so clearing works. Same 2000-character cap as the database.
+// sets: every set given is replaced with these values (a row is logged as a whole, like the sheet's cells).
+export const patchDayExerciseBody = z
+  .strictObject({
+    notes: z
+      .string({ error: "notes must be text or null" })
+      .trim()
+      .max(2000, "Notes must be at most 2000 characters")
+      .transform((s) => s || null)
+      .nullable()
+      .optional(),
+    sets: z
+      .array(
+        z.strictObject({
+          id: z.int({ error: "set id must be a whole number" }).positive("set id must be positive"),
+          weight: weight.nullable(),
+          reps: reps.nullable(),
+          rpe: rpe.nullable(),
+          completed: z.boolean({ error: "completed must be true or false" }),
+        }),
+      )
+      .min(1, "Give at least one set")
+      .max(100, "At most 100 sets")
+      .refine((list) => new Set(list.map((s) => s.id)).size === list.length, "Each set may appear only once")
+      .optional(),
+  })
+  .refine((body) => body.notes !== undefined || body.sets !== undefined, "Provide notes, sets, or both");
