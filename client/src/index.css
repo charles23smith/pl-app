@@ -1,9 +1,13 @@
 :root {
   font-family: system-ui, -apple-system, sans-serif;
-  color-scheme: light dark;
+  color-scheme: dark;
+  background-color: #0f172a; /* matches the manifest theme, so there's no white flash on launch */
+  color: #e2e8f0;
 }
 
 body {
   margin: 0;
-  padding: 1rem;
+  /* Keep content clear of the notch and home indicator when running full-screen (viewport-fit=cover) */
+  padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+    calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
 }
