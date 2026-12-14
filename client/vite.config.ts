@@ -43,16 +43,22 @@ export default defineConfig({
     }),
   ],
   server: {
+    // Loopback only, on purpose. `vite --host` would serve the app to every network the laptop
+    // joins (café Wi-Fi included). The phone gets in through `tailscale serve`, which forwards
+    // tailnet-only HTTPS traffic to this address. 127.0.0.1 rather than "localhost", which on
+    // Windows can resolve to IPv6 ::1 only, where tailscale serve wouldn't find it.
+    host: '127.0.0.1',
     // Forward /api/* to the Express server so the browser only ever talks to one origin
-    // (no CORS needed, and cookies work). /api/health → http://localhost:3000/health
+    // (no CORS needed, and cookies work). /api/health → http://127.0.0.1:3000/health
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://127.0.0.1:3000',
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
-    // Lets an HTTPS tunnel (for testing the install on a real phone) reach the dev/preview server:
-    // Cloudflare quick tunnels, or VS Code's Ports tab (dev tunnels).
-    allowedHosts: ['.trycloudflare.com', '.devtunnels.ms'],
+    // Vite rejects requests whose Host header it doesn't know (DNS-rebinding protection).
+    // Allow this laptop's Tailscale name: https://<laptop>.<tailnet>.ts.net
+    allowedHosts: ['.ts.net'],
   },
+  // `vite preview` (production build) reuses server.host and server.allowedHosts by default.
 })

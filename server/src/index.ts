@@ -3,6 +3,10 @@ import { createApp } from "./app.js";
 import { checkDatabaseConnection } from "./db/index.js";
 
 const port = Number(process.env.PORT ?? 3000);
+// Loopback only: the API is reached through the Vite proxy (or `tailscale serve`), never directly
+// from the network. Without a host, Node listens on every interface, so anyone on the same Wi-Fi
+// could call the API. Override with HOST=0.0.0.0 only when a deployment needs it.
+const host = process.env.HOST ?? "127.0.0.1";
 
 // Fail fast: refuse to start if the database is unreachable.
 try {
@@ -14,6 +18,6 @@ try {
   process.exit(1);
 }
 
-createApp().listen(port, () => {
-  console.log(`Server listening on http://localhost:${port}`);
+createApp().listen(port, host, () => {
+  console.log(`Server listening on http://${host}:${port}`);
 });
