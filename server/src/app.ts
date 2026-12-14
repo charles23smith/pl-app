@@ -4,6 +4,7 @@ import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import { authRouter } from "./routes/auth.js";
 import { daysRouter } from "./routes/days.js";
+import { setsRouter } from "./routes/sets.js";
 
 // Builds the Express app without starting it, so tests can use it directly.
 export function createApp() {
@@ -24,6 +25,7 @@ export function createApp() {
   app.use(requireAuth);
 
   app.use("/days", daysRouter);
+  app.use("/sets", setsRouter);
 
   // Must stay last: Express runs middleware in the order it's registered.
   // (Unknown URLs get 401 when logged out, 404 when logged in, so route names aren't revealed.)

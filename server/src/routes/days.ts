@@ -5,6 +5,7 @@ import { dayExercises, exercises, programDays, programs, sets } from "../db/sche
 import { pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
+import { type SetRow, setColumns, toSetResponse } from "./setShape.js";
 
 // Mounted behind requireAuth in app.ts.
 export const daysRouter = Router();
@@ -55,17 +56,7 @@ daysRouter.get("/today", async (req, res) => {
       dayExerciseId: dayExercises.id,
       position: dayExercises.position,
       exercise: { id: exercises.id, name: exercises.name, category: exercises.category },
-      set: {
-        id: sets.id,
-        setNo: sets.setNo,
-        targetReps: sets.targetReps,
-        targetRpe: sets.targetRpe,
-        targetPct: sets.targetPct,
-        weight: sets.weight,
-        reps: sets.reps,
-        rpe: sets.rpe,
-        completedAt: sets.completedAt,
-      },
+      set: setColumns,
     })
     .from(programDays)
     .innerJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
@@ -82,17 +73,7 @@ type Row = {
   dayExerciseId: number;
   position: number;
   exercise: { id: number; name: string; category: string };
-  set: {
-    id: number;
-    setNo: number;
-    targetReps: number | null;
-    targetRpe: number | null;
-    targetPct: number | null;
-    weight: number | null;
-    reps: number | null;
-    rpe: number | null;
-    completedAt: Date | null;
-  } | null;
+  set: SetRow | null;
 };
 
 // Turns flat join rows (one per set) into day → exercises → sets.
@@ -120,10 +101,7 @@ function toDayResponse(rows: Row[]) {
       };
       exercisesById.set(row.dayExerciseId, entry);
     }
-    if (row.set) {
-      const { completedAt, ...set } = row.set;
-      entry.sets.push({ ...set, completed: completedAt !== null });
-    }
+    if (row.set) entry.sets.push(toSetResponse(row.set));
   }
 
   return { ...rows[0].day, exercises: [...exercisesById.values()] };
