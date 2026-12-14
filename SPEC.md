@@ -34,7 +34,7 @@ React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
 | Auth | Server-side sessions and bcrypt (cost 12). The token is kept in an httpOnly cookie `sid` (`sameSite=lax`, `secure` in production) and stored in the database as a SHA-256 hash. |
 | Google | Sign in with Google (OAuth 2.0 authorization code flow + PKCE, run on the server). Scopes: `openid email profile drive.file` (only files the user picks). The refresh token is stored AES-256-GCM-encrypted on the server and never sent to the client; after sign-in the app uses its own `sid` session, so an expired Google token never logs the user out. |
 | Tests | Vitest + Supertest. |
-| Env | `DATABASE_URL`, `PORT`, `HOST`, `NODE_ENV`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `APP_ORIGINS` |
+| Env | `DATABASE_URL`, `PORT`, `HOST`, `NODE_ENV`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `APP_ORIGINS`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` |
 
 Business rules (`pickToday`, `computePrefill`) are pure functions with unit tests.
 
@@ -75,6 +75,8 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
 | GET | `/progression` | — | 200 `[{ category, increment }]` | 401 |
 | PUT | `/progression/:category` | `{ increment }` | 200 `{ category, increment }` | 400, 401 |
+| GET | `/sheets/picker` | — | 200 `{ accessToken, apiKey, appId }` for Google's file picker (short-lived token; the refresh token never leaves the server) | 401, 403 (no Google access: sign in with Google), 502, 503 (not set up) |
+| GET | `/sheets/:spreadsheetId` | — | 200 `{ id, title, tabs: [{ id, title }], defaultTabId }`: visible tabs in tab-bar order; the default is the first one (the coach adds the newest block on the left) | 400, 401, 403, 404 (not picked or deleted), 502, 503 |
 | GET | `/sets/:id/prefill` *(Day 3)* | — | 200 `{ weight: number \| null }` | 401, 404 |
 | POST | `/sync/import` *(Day 3)* | — | 200 `{ days, exercises, sets }` (counts) | 401, 502 |
 | POST | `/sync/push` *(Day 3)* | — | 200 `{ updated }` | 401, 502 |

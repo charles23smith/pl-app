@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import './app.css'
 import { getMe, logout, type User } from './auth/authApi'
 import { LoginScreen } from './auth/LoginScreen'
+import { ImportScreen } from './import/ImportScreen'
 import { TodayScreen } from './today/TodayScreen'
 
 type AuthState =
@@ -12,6 +13,8 @@ type AuthState =
 // loginError: why a Google sign-in just failed, if it did (shown on the Login screen).
 function App({ loginError }: { loginError?: string }) {
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' })
+  // Which screen is showing once logged in. Two screens don't need a router (or URL changes) yet.
+  const [screen, setScreen] = useState<'today' | 'import'>('today')
 
   // On start: a valid session cookie skips the Login screen (works for the installed PWA too).
   // A successful Google sign-in lands here too: the server has already set the session cookie.
@@ -41,6 +44,7 @@ function App({ loginError }: { loginError?: string }) {
     } finally {
       // Even if the request fails, leave the logged-in UI; the next request would get a 401 anyway.
       setAuth({ status: 'logged-out' })
+      setScreen('today') // the next person to log in starts on Today
     }
   }
 
@@ -60,11 +64,20 @@ function App({ loginError }: { loginError?: string }) {
         <>
           <header className="app-bar">
             <span className="app-bar__user">{auth.user.email}</span>
+            {screen === 'today' && (
+              <button type="button" className="link-button" onClick={() => setScreen('import')}>
+                Import
+              </button>
+            )}
             <button type="button" className="link-button" onClick={handleSignOut}>
               Sign out
             </button>
           </header>
-          <TodayScreen onUnauthorized={handleSessionExpired} />
+          {screen === 'import' ? (
+            <ImportScreen onBack={() => setScreen('today')} onUnauthorized={handleSessionExpired} />
+          ) : (
+            <TodayScreen onUnauthorized={handleSessionExpired} onImport={() => setScreen('import')} />
+          )}
         </>
       )
   }

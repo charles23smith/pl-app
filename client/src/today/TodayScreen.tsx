@@ -6,7 +6,8 @@ import { useToday } from './useToday'
 
 // Connects the data (useToday) to the view (TodayView) and the logging sheet.
 // onUnauthorized: the session is gone (401), so the app should show the Login screen.
-export function TodayScreen({ onUnauthorized }: { onUnauthorized: () => void }) {
+// onImport: open the Import screen (offered when there's no program yet).
+export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () => void; onImport: () => void }) {
   const { state, reload, saveSet, saveError, dismissSaveError } = useToday(onUnauthorized)
   // Only the id is stored; the set itself is looked up fresh, so the sheet never shows stale data.
   const [openSetId, setOpenSetId] = useState<number | null>(null)
@@ -17,6 +18,7 @@ export function TodayScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
       <TodayView
         state={state}
         onRetry={reload}
+        onImport={onImport}
         onSelectSet={setOpenSetId}
         saveError={saveError}
         onDismissSaveError={dismissSaveError}
