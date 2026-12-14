@@ -9,7 +9,9 @@ services:
     # They only apply the first time the database is created (empty volume).
     env_file: ./server/.env
     ports:
-      - "5433:5432" # 5433 on your PC, so it doesn't clash with the Postgres installed on 5432
+      # 5433 on your PC, so it doesn't clash with the Postgres installed on 5432.
+      # 127.0.0.1: only this computer can connect, not other devices on the same Wi-Fi.
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data # keeps the data when the container restarts
     healthcheck:
