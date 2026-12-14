@@ -44,21 +44,21 @@ const WEEK_1: PlannedDay[] = [
       {
         name: "Squat",
         sets: [
-          { reps: 5, rpe: 7, logged: { weight: 305, reps: 5, rpe: 6.5 } },
-          { reps: 5, rpe: 7, logged: { weight: 315, reps: 5, rpe: 7 } },
-          { reps: 5, rpe: 7, logged: { weight: 315, reps: 5, rpe: 7.5 } },
-          { reps: 5, rpe: 7, logged: { weight: 315, reps: 5, rpe: 8 } },
+          { reps: 5, rpe: 7, logged: { weight: 137.5, reps: 5, rpe: 6.5 } },
+          { reps: 5, rpe: 7, logged: { weight: 142.5, reps: 5, rpe: 7 } },
+          { reps: 5, rpe: 7, logged: { weight: 142.5, reps: 5, rpe: 7.5 } },
+          { reps: 5, rpe: 7, logged: { weight: 142.5, reps: 5, rpe: 8 } },
         ],
       },
       {
         name: "Bench Press",
         sets: [
-          { reps: 6, rpe: 7, logged: { weight: 215, reps: 6, rpe: 7 } },
-          { reps: 6, rpe: 7, logged: { weight: 225, reps: 6, rpe: 7.5 } },
-          { reps: 6, rpe: 7, logged: { weight: 225, reps: 6, rpe: 8 } },
+          { reps: 6, rpe: 7, logged: { weight: 97.5, reps: 6, rpe: 7 } },
+          { reps: 6, rpe: 7, logged: { weight: 102.5, reps: 6, rpe: 7.5 } },
+          { reps: 6, rpe: 7, logged: { weight: 102.5, reps: 6, rpe: 8 } },
         ],
       },
-      { name: "Lat Pulldown", sets: times(3, { reps: 10, rpe: 8, logged: { weight: 140, reps: 10, rpe: 8 } }) },
+      { name: "Lat Pulldown", sets: times(3, { reps: 10, rpe: 8, logged: { weight: 62.5, reps: 10, rpe: 8 } }) },
     ],
   },
   {

@@ -1,7 +1,7 @@
 # pl-app — Spec
 
 ## 1. Scope
-A mobile-first **installable web app (PWA)** for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. It is added to the phone's home screen and opens full-screen with its own icon, like a native app, with no browser bar. All weights are in **lb**.
+A mobile-first **installable web app (PWA)** for one athlete to log powerlifting training and sync the results to the coach's Google Sheet. It is added to the phone's home screen and opens full-screen with its own icon, like a native app, with no browser bar. All weights are in **kg**, the unit powerlifting is contested in.
 
 - **In scope:** the features in §2.
 - **Future (after the assessment):** rebuild `client/` as a native app in **Expo (React Native)**, reusing the same backend, database and API unchanged. To keep that possible, all business rules stay on the server, and the API must not assume a browser. A native app may need an `Authorization: Bearer` token as well as the session cookie; that will be decided when the app is ported.
@@ -14,8 +14,8 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped.
 4. **Tap-to-log:** enter weight, reps and RPE for a set, and mark it done.
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
-6. **± buttons:** change the weight by 5 lb (a 2.5 lb step can be chosen in Settings).
-7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +10, bench +5, deadlift +10, accessory +0. Defaults are editable in Settings.
+6. **± buttons:** change the weight by 2.5 kg, the smallest jump with standard plates (a different step can be chosen in Settings).
+7. **Smart prefill:** last week's weight for the same exercise, day number and set number, plus an increment. The increment is the exercise's override if set, otherwise the category default: squat +5 kg, bench +2.5 kg, deadlift +5 kg, accessory +0. Defaults are editable in Settings.
 8. **Google Sheets:** import the program (prescriptions) from the sheet. A manual **Sync to Sheet** button writes back only the logged weight, reps and RPE.
 9. **Installable app:** add to the home screen on iPhone and Android. Opens full-screen with the pl-app icon, name, theme colour and splash screen, and no browser address bar.
 
@@ -54,7 +54,7 @@ Each training block from the coach is its own **program**, so importing a new bl
 | `day_exercises` | id, day_id, exercise_id, position | `UNIQUE(day_id, position)`; index on exercise_id |
 | `sets` | id, day_exercise_id, set_no, target_reps, target_rpe, target_pct, weight, reps, rpe, completed_at, sheet_cell | `UNIQUE(day_exercise_id, set_no)` |
 
-Weights, increments, RPE and % values use `numeric`, so 2.5 lb steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
+Weights, increments, RPE and % values use `numeric`, so 2.5 kg and 0.5 kg steps are stored exactly. Check constraints reject impossible values in the database itself: RPE outside 1–10, negative weight, reps or increments, and week, day, position or set number below 1.
 
 **Recent weights are derived, not stored.** `GET /exercises/:id/recent-weights` queries `sets` on every request (completed sets with a weight, grouped by weight, newest first, max 8) instead of keeping a cache table. A query can never go stale when a set is edited or un-completed, while a cache would need updating on every change. It stays cheap because of the index on `day_exercises.exercise_id`.
 

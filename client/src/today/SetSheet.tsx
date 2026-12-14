@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import type { SetChanges } from '../api/sets'
 import type { DayExercise, WorkoutSet } from '../api/types'
-import { formatTarget } from './format'
+import { formatTarget, WEIGHT_UNIT } from './format'
 import { initialFields, parseSetForm, stepWeight, WEIGHT_STEP, weightValue } from './setForm'
 import { useRecentWeights } from './useRecentWeights'
 import './set-sheet.css'
@@ -82,13 +82,13 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
 
         <div className="weight-picker" role="group" aria-labelledby={weightLabelId}>
           <label id={weightLabelId} htmlFor={weightInputId} className="weight-picker__label">
-            Weight (lb)
+            Weight ({WEIGHT_UNIT})
           </label>
           <div className="weight-picker__stepper">
             <button
               type="button"
               className="weight-picker__step"
-              aria-label={`Decrease weight by ${WEIGHT_STEP}`}
+              aria-label={`Decrease weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
               onClick={() => setWeight(stepWeight(fields.weight, -WEIGHT_STEP, lastWeight))}
             >
               −{WEIGHT_STEP}
@@ -107,7 +107,7 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
             <button
               type="button"
               className="weight-picker__step"
-              aria-label={`Increase weight by ${WEIGHT_STEP}`}
+              aria-label={`Increase weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
               onClick={() => setWeight(stepWeight(fields.weight, WEIGHT_STEP, lastWeight))}
             >
               +{WEIGHT_STEP}

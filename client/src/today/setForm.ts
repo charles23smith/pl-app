@@ -1,6 +1,8 @@
 // Turns the sheet's text fields into numbers. Light checks for instant feedback only:
 // the server validates again and stays the authority (same limits as SPEC.md §7).
 
+import { WEIGHT_UNIT } from './format'
+
 export type SetFormFields = { weight: string; reps: string; rpe: string }
 export type SetFormValues = { weight: number | null; reps: number | null; rpe: number | null }
 export type ParseResult = { ok: true; values: SetFormValues } | { ok: false; error: string }
@@ -18,7 +20,7 @@ const isHalfStep = (n: number) => Number.isInteger(n * 2)
 export function parseSetForm(fields: SetFormFields): ParseResult {
   const weight = toNumber(fields.weight)
   if (weight === 'invalid' || (weight !== null && (weight < 0 || weight > 2000 || !isHalfStep(weight))))
-    return { ok: false, error: 'Weight must be 0–2000 lb, in steps of 0.5.' }
+    return { ok: false, error: `Weight must be 0–2000 ${WEIGHT_UNIT}, in steps of 0.5.` }
 
   const reps = toNumber(fields.reps)
   if (reps === 'invalid' || (reps !== null && (!Number.isInteger(reps) || reps < 0 || reps > 100)))
@@ -31,10 +33,10 @@ export function parseSetForm(fields: SetFormFields): ParseResult {
   return { ok: true, values: { weight, reps, rpe } }
 }
 
-export const WEIGHT_STEP = 5 // lb per tap of −5 / +5
+export const WEIGHT_STEP = 2.5 // kg per tap of −/+ : the smallest jump with standard plates (1.25 kg a side)
 
-// −5 / +5. Steps from what's in the field; if it's empty (or not a number), steps from `fallback`
-// (the last weight used), so on an empty field "+5" means "5 more than last time". Kept within 0–2000.
+// −2.5 / +2.5. Steps from what's in the field; if it's empty (or not a number), steps from `fallback`
+// (the last weight used), so on an empty field "+2.5" means "2.5 more than last time". Kept within 0–2000.
 export function stepWeight(text: string, delta: number, fallback: number | null): string {
   const current = toNumber(text)
   const base = typeof current === 'number' ? current : (fallback ?? 0)
