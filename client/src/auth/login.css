@@ -1,15 +1,14 @@
 .login {
-  max-width: 24rem;
-  margin: 3rem auto 0;
+  margin-top: var(--space-7);
 }
 
 .login__brand img {
-  border-radius: 0.9rem;
+  border-radius: var(--radius-md);
 }
 
 .login h1 {
-  margin: 1rem 0 1.25rem;
-  font-size: 1.6rem;
+  margin: var(--space-4) 0 var(--space-5);
+  font-size: var(--text-2xl);
 }
 
 .login__form {
@@ -18,20 +17,20 @@
 }
 
 .login__form label {
-  margin: 0.75rem 0 0.35rem;
+  margin: var(--space-3) 0 var(--space-2);
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .login__form input {
-  min-height: 48px;
-  padding: 0 0.85rem;
+  min-height: var(--tap-lg);
+  padding: 0 var(--space-3);
   border: 1px solid var(--surface-raised);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 1rem; /* 16px: below this, iOS zooms in when the field is focused */
+  font-size: var(--text-md); /* 16px: below this, iOS zooms in when the field is focused */
 }
 
 .login__form input:focus {
@@ -40,22 +39,21 @@
 }
 
 .login__hint {
-  margin: 0.35rem 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .login__error,
 .login__notice {
-  margin: 1rem 0 0;
-  padding: 0.6rem 0.8rem;
-  border-radius: 0.6rem;
-  font-size: 0.95rem;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
 }
 
 .login__error {
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .login__notice {
@@ -64,16 +62,12 @@
 }
 
 .login__submit {
-  margin-top: 1.25rem;
-  font-size: 1rem;
-}
-
-.login__submit:disabled {
-  opacity: 0.6;
+  min-height: var(--tap-lg);
+  margin-top: var(--space-5);
 }
 
 .login__switch {
-  margin-top: 1.25rem;
+  margin-top: var(--space-5);
   color: var(--text-muted);
   text-align: center;
 }
