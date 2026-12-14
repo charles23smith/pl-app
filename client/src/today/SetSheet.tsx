@@ -1,8 +1,9 @@
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import type { SetChanges } from '../api/sets'
 import type { DayExercise, WorkoutSet } from '../api/types'
 import { formatTarget } from './format'
-import { initialFields, parseSetForm } from './setForm'
+import { initialFields, parseSetForm, stepWeight, WEIGHT_STEP, weightValue } from './setForm'
+import { useRecentWeights } from './useRecentWeights'
 import './set-sheet.css'
 
 type Props = {
@@ -42,6 +43,26 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
     setError(null)
   }
 
+  // ---- Weight picker: chips, −/+ buttons, or typing
+  const weightRef = useRef<HTMLInputElement>(null)
+  const weightInputId = useId()
+  const weightLabelId = useId()
+  const recent = useRecentWeights(exercise.exerciseId)
+  const lastWeight = recent?.[0] ?? null // most recent first
+  const current = weightValue(fields.weight)
+
+  const setWeight = (weight: string) => {
+    setFields({ ...fields, weight })
+    setError(null)
+  }
+
+  // "+ Add new": a weight that isn't a chip. Clear the field and focus it, which opens the number pad.
+  // focus() runs inside the tap handler, so iOS allows the keyboard to open.
+  const addNew = () => {
+    setWeight('')
+    weightRef.current?.focus()
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -59,19 +80,58 @@ export function SetSheet({ exercise, set, onSave, onClose }: Props) {
         </h2>
         <p className="set-sheet__target">Target: {formatTarget(set)}</p>
 
-        <div className="set-sheet__fields">
-          <label>
-            <span>Weight (lb)</span>
-            {/* type=text + inputMode: phone shows a number pad, without type=number's quirks */}
+        <div className="weight-picker" role="group" aria-labelledby={weightLabelId}>
+          <label id={weightLabelId} htmlFor={weightInputId} className="weight-picker__label">
+            Weight (lb)
+          </label>
+          <div className="weight-picker__stepper">
+            <button
+              type="button"
+              className="weight-picker__step"
+              aria-label={`Decrease weight by ${WEIGHT_STEP}`}
+              onClick={() => setWeight(stepWeight(fields.weight, -WEIGHT_STEP, lastWeight))}
+            >
+              −{WEIGHT_STEP}
+            </button>
+            {/* type=text + inputMode: phone shows a number pad, without type=number's quirks.
+                Not auto-focused: the keyboard would cover the chips, which are the fast path. */}
             <input
+              ref={weightRef}
+              id={weightInputId}
               inputMode="decimal"
               autoComplete="off"
-              autoFocus
               placeholder="—"
               value={fields.weight}
               onChange={update('weight')}
             />
-          </label>
+            <button
+              type="button"
+              className="weight-picker__step"
+              aria-label={`Increase weight by ${WEIGHT_STEP}`}
+              onClick={() => setWeight(stepWeight(fields.weight, WEIGHT_STEP, lastWeight))}
+            >
+              +{WEIGHT_STEP}
+            </button>
+          </div>
+          <div className="weight-picker__chips" role="group" aria-label="Recent weights" aria-busy={recent === null}>
+            {recent?.map((w) => (
+              <button
+                key={w}
+                type="button"
+                className="weight-chip"
+                aria-pressed={current === w} // highlights the chip that matches the field
+                onClick={() => setWeight(String(w))}
+              >
+                {w}
+              </button>
+            ))}
+            <button type="button" className="weight-chip weight-chip--new" onClick={addNew}>
+              + Add new
+            </button>
+          </div>
+        </div>
+
+        <div className="set-sheet__fields">
           <label>
             <span>Reps</span>
             <input inputMode="numeric" autoComplete="off" placeholder="—" value={fields.reps} onChange={update('reps')} />
