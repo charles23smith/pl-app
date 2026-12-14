@@ -11,7 +11,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 ## 2. Features
 1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
 2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
-3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped. Arrows step to the previous or next day, logged or not, and "Back to today" returns.
+3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped. Arrows step to the previous or next day, logged or not, and "Back to today" returns. Two layouts, remembered on the device: **Checklist** (squat, bench, deadlift first, accessories last; the coach's order within each) and **By lift** (a tab per lift the day has).
 4. **Tap-to-log:** each card is one row of the coach's sheet, shown as written ("3x8@7"). Tap it to log the row like the sheet does: one weight for every set ("130") or one per set ("225/245/245"; an empty box = a set not done), one reps and one RPE for the row, and the row's notes. The card then shows what was logged in the sheet's style: "225/245/245 kg @ 8".
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 2.5 kg, the smallest jump with standard plates (a different step can be chosen in Settings).
@@ -117,6 +117,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | No program imported yet | `/days/today` → 404; the client shows "Import your program". |
 | Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
 | A day has no sets | It is ignored when choosing Today, and skipped by the arrows. |
+| By lift, on a day without one of the lifts | That tab isn't shown; the first tab the day has is shown. The chosen tab comes back on a day that has it. |
 | One weight per set, with a box left empty | That set isn't done and keeps no reps or RPE; the card shows "2 of 3 sets". With every box empty, the sheet asks for a weight (a bodyweight row uses one empty weight for all sets). |
 | A block imported before rows were kept apart (#55) | Its merged card lists each part ("1x6@4-5, 2x6@-12%") and still logs. Import the block again to get one card per row. |
 | Stepping past the first or last day | The arrow is shown as disabled and does nothing; focus stays on it. |
