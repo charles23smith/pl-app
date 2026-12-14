@@ -1,0 +1,106 @@
+/* Native <dialog> styled as a bottom sheet */
+.set-sheet {
+  width: 100%;
+  max-width: 40rem;
+  margin: auto auto 0; /* stick to the bottom, centred on wide screens */
+  padding: 0;
+  border: none;
+  border-radius: 1.1rem 1.1rem 0 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.set-sheet::backdrop {
+  background: rgba(2, 6, 23, 0.6);
+}
+
+.set-sheet[open] {
+  animation: sheet-up 0.18s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-sheet[open] {
+    animation: none;
+  }
+}
+
+.set-sheet__body {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); /* clear the home indicator */
+}
+
+.set-sheet__grabber {
+  width: 2.5rem;
+  height: 0.3rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+
+.set-sheet h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.set-sheet__target {
+  margin: 0.25rem 0 1rem;
+  color: var(--text-muted);
+}
+
+.set-sheet__fields {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.set-sheet__fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.set-sheet__fields input {
+  min-height: 52px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 0.6rem;
+  border: 1px solid var(--surface-raised);
+  border-radius: 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.25rem; /* ≥16px, so iOS doesn't zoom; big enough to read mid-workout */
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.set-sheet__fields input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.set-sheet__error {
+  margin: 0.75rem 0 0;
+  color: #fca5a5;
+}
+
+.set-sheet__save {
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+
+.set-sheet__secondary {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  margin-top: 0.25rem;
+}
