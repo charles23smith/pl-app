@@ -9,15 +9,18 @@ import { daysRouter } from "./routes/days.js";
 import { exercisesRouter } from "./routes/exercises.js";
 import { progressionRouter } from "./routes/progression.js";
 import { setsRouter } from "./routes/sets.js";
+import { sheetsRouter } from "./routes/sheets.js";
+import { createSheetsApi, type SheetsApi } from "./sheets/sheetsApi.js";
 
 type AppOptions = {
   // Google sign-in settings; null turns it off. Passed in rather than read here, so tests can use a
   // fake Google (no network, no real accounts).
   google?: GoogleSignInConfig | null;
+  sheets?: SheetsApi; // the Google Sheets API; tests pass a fake
 };
 
 // Builds the Express app without starting it, so tests can use it directly.
-export function createApp({ google = null }: AppOptions = {}) {
+export function createApp({ google = null, sheets = createSheetsApi() }: AppOptions = {}) {
   const app = express();
 
   app.use(express.json());
@@ -39,6 +42,7 @@ export function createApp({ google = null }: AppOptions = {}) {
   app.use("/sets", setsRouter);
   app.use("/exercises", exercisesRouter);
   app.use("/progression", progressionRouter);
+  app.use("/sheets", sheetsRouter(google, sheets));
 
   // Must stay last: Express runs middleware in the order it's registered.
   // (Unknown URLs get 401 when logged out, 404 when logged in, so route names aren't revealed.)

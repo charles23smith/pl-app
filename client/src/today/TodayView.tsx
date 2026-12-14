@@ -7,6 +7,7 @@ import './today.css'
 type Props = {
   state: TodayState
   onRetry: () => void
+  onImport: () => void
   onSelectSet: (setId: number) => void // tap a set → open the logging sheet
   saveError: string | null
   onDismissSaveError: () => void
@@ -15,7 +16,7 @@ type Props = {
 type DayActions = Pick<Props, 'onSelectSet' | 'saveError' | 'onDismissSaveError'>
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
-export function TodayView({ state, onRetry, ...actions }: Props) {
+export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
   switch (state.status) {
     case 'loading':
       return (
@@ -27,7 +28,15 @@ export function TodayView({ state, onRetry, ...actions }: Props) {
       return <StatusMessage title="You're not logged in" body="Log in to see today's workout." />
     case 'no-program':
       return (
-        <StatusMessage title="No program yet" body="Import your program from Google Sheets to get started." />
+        <StatusMessage
+          title="No program yet"
+          body="Import your program from Google Sheets to get started."
+          action={
+            <button type="button" className="button" onClick={onImport}>
+              Import program
+            </button>
+          }
+        />
       )
     case 'complete':
       return (

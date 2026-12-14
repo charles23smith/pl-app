@@ -24,6 +24,7 @@ const google = googleConfigFromEnv();
 console.log(
   google ? `Google sign-in on for ${google.appOrigins.join(", ")}` : "Google sign-in off (no GOOGLE_CLIENT_ID in .env)",
 );
+if (google && !google.picker) console.log("Sheets import off (no GOOGLE_PICKER_API_KEY / GOOGLE_PROJECT_NUMBER in .env)");
 
 createApp({ google }).listen(port, host, () => {
   console.log(`Server listening on http://${host}:${port}`);

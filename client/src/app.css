@@ -9,6 +9,7 @@
 }
 
 .app-bar__user {
+  flex: 1; /* takes the spare room, so the buttons sit together on the right */
   min-width: 0; /* lets a long email shrink and get an ellipsis */
   overflow: hidden;
   text-overflow: ellipsis;
@@ -17,6 +18,9 @@
 
 .app-bar .link-button {
   flex: none;
+}
+
+.app-bar .link-button:last-child {
   margin-right: calc(-1 * var(--space-2)); /* line the text up with the cards' right edge */
 }
 
