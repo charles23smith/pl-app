@@ -1,0 +1,140 @@
+.today {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.today-header {
+  margin-bottom: 1rem;
+}
+
+.today-header h1 {
+  margin: 0.15rem 0;
+  font-size: 1.6rem;
+}
+
+.today-eyebrow,
+.today-progress {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* ---- Exercise cards ---- */
+
+.exercise-card {
+  background: var(--surface);
+  border-radius: 0.9rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.exercise-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.exercise-card__header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.chip {
+  font-size: 0.75rem;
+  text-transform: capitalize;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.chip--squat,
+.chip--bench,
+.chip--deadlift {
+  color: var(--accent);
+}
+
+/* ---- Set rows ---- */
+
+.set-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px; /* comfortable tap target: rows will open the logging sheet next */
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.6rem;
+}
+
+.set-row + .set-row {
+  margin-top: 0.25rem;
+}
+
+.set-row__number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.set-row__target {
+  font-weight: 500;
+}
+
+.set-row__logged {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-row__status {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--done);
+}
+
+/* Completed sets: green tint, check mark and "Done" label */
+.set-row--done {
+  background: var(--done-bg);
+}
+
+.set-row--done .set-row__number {
+  background: var(--done);
+  color: var(--bg);
+}
+
+.set-row--done .set-row__logged {
+  color: var(--text);
+}
+
+/* ---- Loading / empty / error ---- */
+
+.today-status {
+  max-width: 28rem;
+  margin: 4rem auto 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.today-status h1 {
+  color: var(--text);
+  font-size: 1.3rem;
+}
