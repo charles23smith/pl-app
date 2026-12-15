@@ -46,8 +46,11 @@ export type ImportedExercise = {
   sheetRow: SheetRow;
 };
 
-export type ImportedDay = { day: number; name: string; note: string | null; exercises: ImportedExercise[] };
-export type ImportedWeek = { week: number; label: string; cell: string; days: ImportedDay[] };
+// `day` counts training days only ("Day 2" is the same session every week: what prefill matches on);
+// `position` is the day's place in the week as the sheet lays it out, rest days included (#65).
+export type ImportedDay = { day: number; position: number; name: string; note: string | null; exercises: ImportedExercise[] };
+export type RestDay = { position: number; name: string; note: string | null }; // "Sunday" + "Rest"
+export type ImportedWeek = { week: number; label: string; cell: string; days: ImportedDay[]; restDays: RestDay[] };
 export type SheetProblem = { cell: string; where: string; message: string };
 export type ParsedProgram = {
   weeks: ImportedWeek[];
@@ -58,6 +61,7 @@ export type ParsedProgram = {
 const WEEK_HEADING = /^week\s*(\d+)\s*(?:\(.*\))?$/i;
 const WEEKDAY = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thur?s?|fri|sat|sun)\b/i;
 const REST = /^rest\b/i;
+const REST_ONLY = /^rest\s*(?:day)?[.!]?$/i;
 const IGNORE = /\bignore\b/i;
 const PRESCRIBED = /^prescri/i;
 
@@ -185,6 +189,9 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
 
     if (REST.test(name) && day.rows.length === 0) {
       day.rest = true;
+      // Anything written on the "Rest" row ("Rest (walk 30 min)", a note beside it) joins the day's note.
+      const extra = [REST_ONLY.test(name) ? "" : name, ...[cols.prescribed, cols.weight, cols.rpe, cols.notes].map((c) => grid.get(row, c))];
+      day.note = [day.note, ...extra].filter(Boolean).join(" · ") || null;
       continue;
     }
 
@@ -229,9 +236,10 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
 // ---- Numbering, what's already done, merging rows into exercises ----
 
 function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWeek[] {
-  // Rest days and empty headings don't become days. Day numbers count training days only, so
-  // "day 2" is the same session in every week (that's what prefill matches on).
-  const training = drafts.map((w) => ({ ...w, days: w.days.filter((d) => !d.rest && d.rows.length > 0) }));
+  // Empty headings are dropped. Rest days are kept in their place (#65) but aren't numbered: day numbers
+  // count training days only, so "day 2" is the same session in every week (that's what prefill matches on).
+  const kept = drafts.map((w) => ({ ...w, days: w.days.filter((d) => d.rest || d.rows.length > 0) }));
+  const training = kept.map((w) => ({ ...w, days: w.days.filter((d) => !d.rest) }));
 
   // What's already done: everything before the LAST day with anything logged is in the past (a row
   // left blank there was skipped); on that last day only the logged rows are done, so a session
@@ -243,14 +251,19 @@ function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWee
     return index < lastLogged ? "past" : index === lastLogged ? "current" : "future";
   };
 
-  return training
-    .filter((w) => w.days.length > 0)
-    .map((w, i) => ({
-      week: i + 1, // weeks are numbered by position: a repeated "Week 1" label can't clash
-      label: w.label,
-      cell: w.cell,
-      days: w.days.map((d, j) => ({ day: j + 1, name: d.name, note: d.note, exercises: toExercises(d, stateOf(d), problems) })),
-    }));
+  return kept
+    .filter((w) => w.days.some((d) => !d.rest)) // a week of nothing but rest isn't a week to train
+    .map((w, i) => {
+      const days: ImportedDay[] = [];
+      const restDays: RestDay[] = [];
+      w.days.forEach((d, j) => {
+        const position = j + 1;
+        if (d.rest) restDays.push({ position, name: d.name, note: d.note });
+        else days.push({ day: days.length + 1, position, name: d.name, note: d.note, exercises: toExercises(d, stateOf(d), problems) });
+      });
+      // Weeks are numbered by position: a repeated "Week 1" label can't clash.
+      return { week: i + 1, label: w.label, cell: w.cell, days, restDays };
+    });
 }
 
 // One exercise per sheet row, exactly as the coach laid it out (#55). A top set and its back-off sets are

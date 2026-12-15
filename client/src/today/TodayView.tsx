@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
-import { formatRowLogged, formatRowTarget, rowProgress } from './format'
+import { formatRowLogged, formatRowTarget, restHint, rowProgress } from './format'
 import { LiftLayout } from './LiftLayout'
 import type { DayTarget, TodayState } from './useToday'
 import './today.css'
@@ -84,6 +84,7 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
 function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
+  const isToday = day.id === day.todayId
 
   return (
     <main className="today">
@@ -93,21 +94,24 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
           {/* Announced when it changes, so a screen reader hears which day it moved to */}
           <div className="day-nav__title" aria-live="polite">
             <p className="today-eyebrow">
-              Week {day.week} · Day {day.day}
+              Week {day.week} · {day.rest ? 'Rest day' : `Day ${day.day}`}
             </p>
             <h1>{day.name}</h1>
           </div>
           <DayArrow label="Next day" symbol="›" dayId={day.nextDayId} onShowDay={onShowDay} />
         </nav>
-        {day.todayId !== null && day.id !== day.todayId && (
+        {day.todayId !== null && !isToday && (
           <button type="button" className="link-button day-nav__today" onClick={() => onShowDay('today')}>
             Back to today
           </button>
         )}
+        {isToday && day.restBefore.length > 0 && <p className="rest-hint">{restHint(day)}</p>}
         {day.note && <p className="today-note">{day.note}</p>}
-        <p className="today-progress">
-          {done} of {allSets.length} sets done
-        </p>
+        {!day.rest && (
+          <p className="today-progress">
+            {done} of {allSets.length} sets done
+          </p>
+        )}
       </header>
       {actionError && (
         <div className="save-error" role="alert">
@@ -117,12 +121,19 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
           </button>
         </div>
       )}
-      <LiftLayout
-        exercises={day.exercises}
-        renderRow={(exercise) => (
-          <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} onWriteToSheet={onWriteToSheet} />
-        )}
-      />
+      {day.rest ? (
+        <section className="rest-day" aria-label="Rest day">
+          <p className="rest-day__title">Rest day</p>
+          <p className="rest-day__body">Nothing to log.</p>
+        </section>
+      ) : (
+        <LiftLayout
+          exercises={day.exercises}
+          renderRow={(exercise) => (
+            <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} onWriteToSheet={onWriteToSheet} />
+          )}
+        />
+      )}
     </main>
   )
 }

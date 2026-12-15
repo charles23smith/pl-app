@@ -11,7 +11,7 @@ A mobile-first **installable web app (PWA)** for one athlete to log powerlifting
 ## 2. Features
 1. **Accounts:** register, log in and log out. The session lasts until sign-out (30-day sliding expiry).
 2. **Program structure:** weeks → days → exercises → sets, each set with target reps plus a target RPE or %.
-3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped. Arrows step to the previous or next day, logged or not, and "Back to today" returns. Two layouts, remembered on the device: **Checklist** (squat, bench, deadlift first, accessories last; the coach's order within each) and **By lift** (a tab per lift the day has).
+3. **Today screen:** opens on the first unfinished day of the earliest unfinished week in the current program. This is based on progress, not the calendar: a missed session is never skipped. Arrows step to the previous or next day, logged or not, rest days included (#65), and "Back to today" returns. A rest day shows its heading, "Rest day" and the coach's note; it's never "today". When rest days sit just before today after a finished session, Today says "Next: Rest day (Sunday), then Monday". Two layouts, remembered on the device: **Checklist** (squat, bench, deadlift first, accessories last; the coach's order within each) and **By lift** (a tab per lift the day has).
 4. **Tap-to-log:** each card is one row of the coach's sheet, shown as written ("3x8@7"). Tap it to log the row like the sheet does: one weight for every set ("130") or one per set ("225/245/245"; an empty box = a set not done), one reps and one RPE for the row, and the row's notes. The card then shows what was logged in the sheet's style: "225/245/245 kg @ 8".
 5. **Recent weights:** chips showing up to 8 different weights used for this exercise, most recent first, plus an "Add new weight" option.
 6. **± buttons:** change the weight by 2.5 kg, the smallest jump with standard plates (a different step can be chosen in Settings).
@@ -50,7 +50,7 @@ Each training block from the coach is its own **program**, so importing a new bl
 | `exercises` | id, user_id, name, category (`bench`\|`squat`\|`deadlift`\|`accessory`), increment_override NULL | `UNIQUE(user_id, name)` |
 | `progression` | user_id, category, increment | `PK(user_id, category)`; default rows created at registration |
 | `programs` | id, user_id, name, created_at, spreadsheet_id NULL, sheet_tab_id NULL, sheet_tab_title NULL, keyword_misses NULL, category_corrections NULL | index on user_id |
-| `program_days` | id, program_id, week, day, name, note NULL (the coach's note on the day) | `UNIQUE(program_id, week, day)` |
+| `program_days` | id, program_id, week, day NULL (training day number; null on a rest day), position (place in the week, rest days included), rest, name, note NULL (the coach's note on the day) | `UNIQUE(program_id, week, day)`, `UNIQUE(program_id, week, position)`; a rest day has no day number and a training day has one |
 | `day_exercises` | One row of the coach's sheet (#55): back-to-back rows of the same exercise stay separate. id, day_id, exercise_id, position, coach_note NULL (bracketed text in the sheet), notes NULL (the athlete's, editable; the sheet's Notes column), logged_text NULL (logged cells that weren't numbers) | `UNIQUE(day_id, position)`; index on exercise_id; notes ≤ 2000 chars |
 | `sheet_rows` | One per day_exercise imported from a sheet (#56): day_exercise_id (PK), the Exercise/Prescribed/Weight/RPE/Notes cells (`*_cell`), the text each held as the app last knew it (`*_text`: at import, or what the app last wrote), and `*_written` (the app wrote it, so it may clear it again) | Rows imported before #56 have none: import the block again to write back |
 | `sets` | id, day_exercise_id, set_no, prescription NULL (as written), target_reps, target_reps_max, target_rpe, target_rpe_max, target_pct, weight, reps, rpe, completed_at, sheet_cell (the row's Weight cell, e.g. `C14`) | `UNIQUE(day_exercise_id, set_no)`; max ≥ min |
@@ -73,7 +73,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | GET | `/auth/google/callback` | `?code&state` from Google | 302 `/` + `sid` cookie | 302 `/?login_error=google_cancelled\|failed\|unverified\|conflict\|unavailable` |
 | GET | `/days/today` | — | 200 the day with its exercises and sets, plus `previousDayId`, `nextDayId` (null at either end) and `todayId`; 204 if every set is done | 401, 404 (no program) |
 | GET | `/days/last` | — | 200 the current program's last day (same shape), to look back once it's complete | 401, 404 (no program, or no sets) |
-| GET | `/days/:id` | — | 200 any training day of one of your programs (same shape); neighbours come from that day's program | 400, 401, 404 (missing, someone else's, or no sets) |
+| GET | `/days/:id` | — | 200 any day of one of your programs (same shape), rest days included (`rest: true`, `day: null`, no exercises); neighbours come from that day's program. Every day response has `rest` and `restBefore: [{ id, name }]` (the rest days just before it, after a finished day) | 400, 401, 404 (missing, someone else's, or a training day with no sets) |
 | PATCH | `/sets/:id` | `{ weight?, reps?, rpe?, completed? }` | 200 the updated set | 400, 401, 404 |
 | PATCH | `/day-exercises/:id` | `{ notes?: string \| null, sets?: [{ id, weight, reps, rpe, completed }] }`, at least one | 200 `{ dayExerciseId, notes, sets, sheet }`: the whole row, saved in one transaction (notes trimmed; blank → null), then written to the sheet. `sheet`: `{ pending, message }`, or null if the row isn't from a sheet; a failed write never fails the save | 400 (incl. a set not in this row), 401, 404 |
 | GET | `/exercises/:id/recent-weights` | — | 200 `{ weights: number[] }` | 401, 404 |
@@ -117,6 +117,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 |---|---|
 | No program imported yet | `/days/today` → 404; the client shows "Import your program". |
 | Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
+| Rest days in the sheet ("Sunday" + "Rest") | Imported in their place in the week, without a day number, so "Day 2" stays the same session every week. Text on the Rest row joins the day's note. A week of nothing but rest isn't imported. Blocks imported before #65 have no rest days until imported again. |
 | A day has no sets | It is ignored when choosing Today, and skipped by the arrows. |
 | A cell was changed in the sheet since the app imported or wrote it | Not overwritten. The row says "Weight was changed in the sheet, so it wasn't overwritten."; the other cells are still written. |
 | The coach moved rows (the row's Exercise or Prescribed cell no longer matches) | Nothing in that row is written: "this row moved in the sheet. Import the block again." |

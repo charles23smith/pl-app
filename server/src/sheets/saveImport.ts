@@ -60,11 +60,16 @@ export async function saveImport(
       })
       .returning({ id: programs.id });
 
-    // 3. Days. Returned rows are matched back by (week, day), never by position in the result.
+    // 3. Days, rest days included (#65). Returned rows are matched back by (week, day), never by their
+    //    order in the result. Rest days have no day number and nothing else refers to them.
     const days = preview.weeks.flatMap((w) => w.days.map((d) => ({ week: w.week, ...d })));
+    const restDays = preview.weeks.flatMap((w) => w.restDays.map((r) => ({ week: w.week, ...r })));
     const dayRows = await tx
       .insert(programDays)
-      .values(days.map((d) => ({ programId: program.id, week: d.week, day: d.day, name: d.name, note: d.note })))
+      .values([
+        ...days.map((d) => ({ programId: program.id, week: d.week, day: d.day, position: d.position, name: d.name, note: d.note })),
+        ...restDays.map((r) => ({ programId: program.id, week: r.week, day: null, position: r.position, rest: true, name: r.name, note: r.note })),
+      ])
       .returning({ id: programDays.id, week: programDays.week, day: programDays.day });
     const dayId = (week: number, day: number) => dayRows.find((r) => r.week === week && r.day === day)!.id;
 

@@ -119,14 +119,20 @@ export const programDays = pgTable(
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
     week: integer("week").notNull(),
-    day: integer("day").notNull(),
+    // Training day number: "Day 2" is the same session every week (prefill matches on it). Null on a rest day.
+    day: integer("day"),
+    position: integer("position").notNull(), // the day's place in the week as the sheet lays it out, rest days included
+    rest: boolean("rest").notNull().default(false), // "Sunday" + "Rest" in the sheet (#65): no exercises
     name: text("name").notNull(),
     note: text("note"), // the coach's note on the day heading, e.g. "*lmk if you'd rather…"
   },
   (t) => [
-    unique("program_days_program_week_day_unique").on(t.programId, t.week, t.day),
+    unique("program_days_program_week_day_unique").on(t.programId, t.week, t.day), // rest days (null) don't clash
+    unique("program_days_program_week_position_unique").on(t.programId, t.week, t.position),
     check("program_days_week_check", sql`${t.week} >= 1`),
     check("program_days_day_check", sql`${t.day} >= 1`),
+    check("program_days_position_check", sql`${t.position} >= 1`),
+    check("program_days_rest_day_check", sql`(${t.rest} and ${t.day} is null) or (not ${t.rest} and ${t.day} is not null)`),
   ],
 );
 

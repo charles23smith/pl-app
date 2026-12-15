@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
 import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
-import { type DaySummary, dayNeighbours, lastDay, pickToday } from "../domain/today.js";
+import { type DaySummary, dayNeighbours, lastDay, pickToday, restDaysBefore } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
 import { desiredTexts, isPending } from "../sheets/rowSync.js";
@@ -14,6 +14,9 @@ export const daysRouter = Router();
 
 // Every day response also carries previousDayId / nextDayId (null at either end of the program) and
 // todayId (the day /today would open; null once every set is done), so the client can step through days.
+// Rest days (#65) are days too: `rest: true`, `day: null`, no exercises. They're stepped through, but
+// /today never opens on one. A training day lists the rest days just before it in `restBefore`, when a
+// finished day comes before them ("Next: Rest day (Sunday), then Monday").
 
 // GET /days/today
 //   200 → today's day with its exercises and sets
@@ -41,8 +44,8 @@ daysRouter.get("/last", async (req, res) => {
   res.json(await dayResponse(lastId, summaries));
 });
 
-// GET /days/:id → any training day of one of the user's programs, logged or not.
-//   404 → no such day, someone else's, or a day with no sets
+// GET /days/:id → any day of one of the user's programs, logged or not, rest days included.
+//   404 → no such day, someone else's, or a training day with no sets
 daysRouter.get("/:id", async (req, res) => {
   const { id } = idParam.parse(req.params);
   // Ownership is part of the query: another user's day looks exactly like a missing one.
@@ -75,7 +78,8 @@ function daySummaries(programId: number): Promise<DaySummary[]> {
     .select({
       id: programDays.id,
       week: programDays.week,
-      day: programDays.day,
+      position: programDays.position,
+      rest: programDays.rest,
       totalSets: sql<number>`count(${sets.id})::int`,
       incompleteSets: sql<number>`(count(${sets.id}) filter (where ${sets.completedAt} is null))::int`,
     })
@@ -89,12 +93,18 @@ function daySummaries(programId: number): Promise<DaySummary[]> {
 // The whole day plus where it sits in the program. `summaries` must be this day's program.
 async function dayResponse(dayId: number, summaries: DaySummary[]) {
   const neighbours = dayNeighbours(summaries, dayId);
-  if (!neighbours) throw new HttpError(404, "Day not found"); // a day with no sets: nothing to show
+  if (!neighbours) throw new HttpError(404, "Day not found"); // a training day with no sets: nothing to show
+  const where = { ...neighbours, todayId: pickToday(summaries) };
+
+  if (summaries.find((d) => d.id === dayId)?.rest) {
+    const [rest] = await db.select(dayColumns).from(programDays).where(eq(programDays.id, dayId));
+    return { ...rest, exercises: [], restBefore: [], ...where };
+  }
 
   // Load the whole day in ONE query (not one query per exercise), already in display order.
   const rows = await db
     .select({
-      day: { id: programDays.id, week: programDays.week, day: programDays.day, name: programDays.name, note: programDays.note },
+      day: dayColumns,
       dayExerciseId: dayExercises.id,
       position: dayExercises.position,
       coachNote: dayExercises.coachNote,
@@ -119,11 +129,27 @@ async function dayResponse(dayId: number, summaries: DaySummary[]) {
     .where(eq(programDays.id, dayId))
     .orderBy(asc(dayExercises.position), asc(sets.setNo));
 
-  return { ...toDayResponse(rows), ...neighbours, todayId: pickToday(summaries) };
+  return { ...toDayResponse(rows), restBefore: await restDaysNamed(restDaysBefore(summaries, dayId)), ...where };
+}
+
+const dayColumns = {
+  id: programDays.id,
+  week: programDays.week,
+  day: programDays.day,
+  rest: programDays.rest,
+  name: programDays.name,
+  note: programDays.note,
+};
+
+// The rest days' names, in the order given ("Sunday"), so the hint can say which day is rest.
+async function restDaysNamed(ids: number[]): Promise<{ id: number; name: string }[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.select({ id: programDays.id, name: programDays.name }).from(programDays).where(inArray(programDays.id, ids));
+  return ids.map((id) => rows.find((r) => r.id === id)!);
 }
 
 type Row = {
-  day: { id: number; week: number; day: number; name: string; note: string | null };
+  day: { id: number; week: number; day: number | null; rest: boolean; name: string; note: string | null };
   dayExerciseId: number;
   position: number;
   coachNote: string | null;
