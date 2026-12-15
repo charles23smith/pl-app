@@ -129,7 +129,7 @@ async function seed() {
     for (const [dayIndex, day] of WEEK_1.entries()) {
       const [dayRow] = await tx
         .insert(programDays)
-        .values({ programId: program.id, week: 1, day: dayIndex + 1, name: day.name })
+        .values({ programId: program.id, week: 1, day: dayIndex + 1, position: dayIndex + 1, name: day.name })
         .returning({ id: programDays.id });
 
       for (const [exIndex, ex] of day.exercises.entries()) {

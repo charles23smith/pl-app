@@ -40,10 +40,12 @@ export type SheetState = {
 export type Day = {
   id: number;
   week: number;
-  day: number;
+  day: number | null; // training day number; null on a rest day
+  rest: boolean; // a rest day in the coach's sheet (#65): no exercises
   name: string;
   note: string | null; // the coach's note on the day
   exercises: DayExercise[];
+  restBefore: { id: number; name: string }[]; // rest days just before this one, after a finished day
   previousDayId: number | null; // null on the program's first day
   nextDayId: number | null; // null on its last day
   todayId: number | null; // the day Today opens on; null once every set is done

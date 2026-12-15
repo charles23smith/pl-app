@@ -311,6 +311,33 @@
 
 /* ---- Notes from the sheet, and the athlete's own ---- */
 
+/* ---- Rest days (#65) ---- */
+
+.rest-hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.rest-day {
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: center;
+}
+
+.rest-day__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.rest-day__body {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+}
+
 .today-note,
 .exercise-card__coach-note {
   margin: var(--space-1) 0 var(--space-2);

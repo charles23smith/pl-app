@@ -132,13 +132,22 @@ describe("blocks that aren't called \"Week N\"", () => {
     expect(result.problems).toEqual([]);
   });
 
+  it("rest days before and after the only training day keep their places (#65)", () => {
+    const deload = parseProgram(withDeload()).weeks[0];
+    expect(deload.restDays.map((r) => [r.position, r.name])).toEqual([
+      [1, "Sunday"],
+      [3, "Tuesday"],
+    ]);
+    expect(deload.days.map((d) => [d.day, d.position])).toEqual([[1, 2]]);
+  });
+
   it("the previous block's Notes header next to the following block isn't mistaken for a heading", () => {
     expect(parseProgram(withDeload()).weeks.map((w) => w.label)).not.toContain("Notes");
   });
 });
 
 describe("days", () => {
-  it("are the training days in sheet order; the rest day is left out", () => {
+  it("are the training days in sheet order, numbered without the rest day", () => {
     expect(week(1).days.map((d) => [d.day, d.name])).toEqual([
       [1, "Wednesday (1st DL/3rd BP)"],
       [2, "Thursday"],
@@ -146,9 +155,44 @@ describe("days", () => {
     ]);
   });
 
+  it("keep the rest day in its place in the week, unnumbered (#65)", () => {
+    expect(week(1).days.map((d) => [d.position, d.name])).toEqual([
+      [1, "Wednesday (1st DL/3rd BP)"],
+      [2, "Thursday"],
+      [4, "Saturday (2nd DL/4th BP)"],
+    ]);
+    expect(week(1).restDays).toEqual([{ position: 3, name: "Sunday", note: null }]);
+  });
+
   it("keep the coach's note from the heading row", () => {
     expect(week(1).days[2].note).toBe("*lmk if you'd rather do ascending DL on this day");
     expect(week(1).days[0].note).toBeNull();
+  });
+
+  it("a rest day's note: the heading's, then anything written on the Rest row (#65)", () => {
+    const grid = [
+      ["Week 1", "Prescribed", "Weight", "RPE", "Notes"],
+      ["Monday"],
+      ["Squat", "3x5@7"],
+      ["Tuesday", "*recovery day"],
+      ["Rest (walk 30 min)", "", "", "", "stretch hips"],
+      ["Wednesday"],
+      ["Rest."],
+    ];
+    expect(parseProgram(grid).weeks[0].restDays).toEqual([
+      { position: 2, name: "Tuesday", note: "*recovery day · Rest (walk 30 min) · stretch hips" },
+      { position: 3, name: "Wednesday", note: null },
+    ]);
+  });
+
+  it("a week with nothing but rest days isn't a week (#65)", () => {
+    const grid = [
+      ["Week 1", "Prescribed", "Weight", "RPE", "Notes", "", "Week 2", "Prescribed", "Weight", "RPE", "Notes"],
+      ["Sunday", "", "", "", "", "", "Monday"],
+      ["Rest", "", "", "", "", "", "Squat", "3x5@7"],
+    ];
+    const result = parseProgram(grid);
+    expect(result.weeks.map((w) => [w.week, w.label, w.restDays.length])).toEqual([[1, "Week 2", 0]]);
   });
 });
 
