@@ -118,6 +118,7 @@ Requests and responses are JSON with camelCase keys. Errors are always `{ "error
 | No program imported yet | `/days/today` → 404; the client shows "Import your program". |
 | Program finished (every set done) | `/days/today` → 204; the client shows "Program complete". |
 | Rest days in the sheet ("Sunday" + "Rest") | Imported in their place in the week, without a day number, so "Day 2" stays the same session every week. Text on the Rest row joins the day's note. A week of nothing but rest isn't imported. Blocks imported before #65 have no rest days until imported again. |
+| Weekdays the sheet doesn't list (#69) | Rest days too. A week starts on its first listed day; the weekdays missing between listed days, and after the last one up to the day before the next week starts (the block's last week: 7 days), are imported as rest days named after the weekday. An empty day heading is a rest day with its heading and note. A week whose days aren't in weekday order gets nothing added (which days were skipped can't be known). The preview says how many were added. |
 | A day has no sets | It is ignored when choosing Today, and skipped by the arrows. |
 | A cell was changed in the sheet since the app imported or wrote it | Not overwritten. The row says "Weight was changed in the sheet, so it wasn't overwritten."; the other cells are still written. |
 | The coach moved rows (the row's Exercise or Prescribed cell no longer matches) | Nothing in that row is written: "this row moved in the sheet. Import the block again." |

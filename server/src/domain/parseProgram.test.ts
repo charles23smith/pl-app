@@ -161,7 +161,8 @@ describe("days", () => {
       [2, "Thursday"],
       [4, "Saturday (2nd DL/4th BP)"],
     ]);
-    expect(week(1).restDays).toEqual([{ position: 3, name: "Sunday", note: null }]);
+    // Week 1 lists Wednesday, Thursday, Sunday, Saturday: not in weekday order, so no day is added (#69).
+    expect(week(1).restDays).toEqual([{ position: 3, name: "Sunday", note: null, listed: true }]);
   });
 
   it("keep the coach's note from the heading row", () => {
@@ -179,9 +180,9 @@ describe("days", () => {
       ["Wednesday"],
       ["Rest."],
     ];
-    expect(parseProgram(grid).weeks[0].restDays).toEqual([
-      { position: 2, name: "Tuesday", note: "*recovery day · Rest (walk 30 min) · stretch hips" },
-      { position: 3, name: "Wednesday", note: null },
+    expect(parseProgram(grid).weeks[0].restDays.slice(0, 2)).toEqual([
+      { position: 2, name: "Tuesday", note: "*recovery day · Rest (walk 30 min) · stretch hips", listed: true },
+      { position: 3, name: "Wednesday", note: null, listed: true },
     ]);
   });
 
@@ -192,7 +193,7 @@ describe("days", () => {
       ["Rest", "", "", "", "", "", "Squat", "3x5@7"],
     ];
     const result = parseProgram(grid);
-    expect(result.weeks.map((w) => [w.week, w.label, w.restDays.length])).toEqual([[1, "Week 2", 0]]);
+    expect(result.weeks.map((w) => [w.week, w.label, w.days.length])).toEqual([[1, "Week 2", 1]]);
   });
 });
 
@@ -378,5 +379,154 @@ describe("a1", () => {
     [9, 27, "AB10"],
   ])("row %i col %i → %s", (row, col, ref) => {
     expect(a1(row, col)).toBe(ref);
+  });
+});
+
+// ---- #69: weekdays the sheet doesn't list are rest days ----
+
+// Weeks side by side, each a list of day headings; a heading gets one exercise row unless it's "Rest"
+// or listed in `empty`.
+function weeksOf(...weeks: string[][]): string[][] {
+  const grid: string[][] = [];
+  const put = (r: number, c: number, v: string) => {
+    while (grid.length <= r) grid.push([]);
+    grid[r][c] = v;
+  };
+  weeks.forEach((days, w) => {
+    const col = w * 6;
+    ["Week " + (w + 1), "Prescribed", "Weight", "RPE", "Notes"].forEach((v, c) => put(0, col + c, v));
+    let row = 1;
+    for (const day of days) {
+      const [heading, kind] = day.split("|");
+      put(row++, col, heading);
+      if (kind === "rest") put(row++, col, "Rest");
+      else if (kind !== "empty") {
+        put(row, col, "Squat");
+        put(row++, col + 1, "3x5@7");
+      }
+      row++; // blank row between days
+    }
+  });
+  return grid;
+}
+const layout = (week: ImportedWeek) =>
+  [...week.days.map((d) => ({ p: d.position, s: `${d.name} (day ${d.day})` })), ...week.restDays.map((r) => ({ p: r.position, s: `${r.name} (${r.listed ? "rest" : "added"})` }))]
+    .sort((a, b) => a.p - b.p)
+    .map((x) => x.s);
+
+describe("weekdays the sheet skips are rest days (#69)", () => {
+  it("fills the gaps in a week, and its end up to the day before the next week starts", () => {
+    const { weeks } = parseProgram(weeksOf(["Wednesday", "Thursday", "Saturday", "Monday"], ["Wednesday"]));
+    expect(layout(weeks[0])).toEqual([
+      "Wednesday (day 1)",
+      "Thursday (day 2)",
+      "Friday (added)",
+      "Saturday (day 3)",
+      "Sunday (added)",
+      "Monday (day 4)",
+      "Tuesday (added)",
+    ]);
+  });
+
+  it("training day numbers stay the same: rest days don't count", () => {
+    const { weeks } = parseProgram(weeksOf(["Wednesday", "Saturday"], ["Wednesday", "Saturday"]));
+    expect(weeks.map((w) => w.days.map((d) => [d.day, d.name]))).toEqual([
+      [[1, "Wednesday"], [2, "Saturday"]],
+      [[1, "Wednesday"], [2, "Saturday"]],
+    ]);
+  });
+
+  it("stops before the next week's first day when that week starts on a different weekday", () => {
+    // Next week starts on Friday, so this week ends on Thursday: nothing after Wednesday but Thursday.
+    const { weeks } = parseProgram(weeksOf(["Monday", "Wednesday"], ["Friday"]));
+    expect(layout(weeks[0])).toEqual(["Monday (day 1)", "Tuesday (added)", "Wednesday (day 2)", "Thursday (added)"]);
+  });
+
+  it("adds nothing at the end when the next week starts the day after", () => {
+    const { weeks } = parseProgram(weeksOf(["Monday", "Tuesday"], ["Wednesday"]));
+    expect(layout(weeks[0])).toEqual(["Monday (day 1)", "Tuesday (day 2)"]);
+  });
+
+  it("fills the block's last week to 7 days from its first day", () => {
+    const { weeks } = parseProgram(weeksOf(["Friday", "Sunday"]));
+    expect(layout(weeks[0])).toEqual([
+      "Friday (day 1)",
+      "Saturday (added)",
+      "Sunday (day 2)",
+      "Monday (added)",
+      "Tuesday (added)",
+      "Wednesday (added)",
+      "Thursday (added)",
+    ]);
+  });
+
+  it("wraps through the end of the calendar week (Saturday → Monday)", () => {
+    const { weeks } = parseProgram(weeksOf(["Saturday", "Monday"], ["Saturday"]));
+    expect(layout(weeks[0])).toEqual(["Saturday (day 1)", "Sunday (added)", "Monday (day 2)", "Tuesday (added)", "Wednesday (added)", "Thursday (added)", "Friday (added)"]);
+  });
+
+  it("keeps written rest days as written, and adds the others around them", () => {
+    const { weeks } = parseProgram(weeksOf(["Wednesday", "Thursday|rest", "Saturday"], ["Wednesday"]));
+    expect(layout(weeks[0])).toEqual([
+      "Wednesday (day 1)",
+      "Thursday (rest)",
+      "Friday (added)",
+      "Saturday (day 2)",
+      "Sunday (added)",
+      "Monday (added)",
+      "Tuesday (added)",
+    ]);
+  });
+
+  it("an empty heading is a rest day, keeping its heading and note", () => {
+    const grid = weeksOf(["Wednesday", "Thursday (optional)|empty", "Friday"], ["Wednesday"]);
+    grid[4][1] = "*mobility if you feel like it"; // beside the Thursday heading (row 5)
+    const { weeks } = parseProgram(grid);
+    expect(weeks[0].restDays[0]).toEqual({ position: 2, name: "Thursday (optional)", note: "*mobility if you feel like it", listed: true });
+  });
+
+  it("a heading whose rows couldn't be read is dropped and reported, not made a rest day", () => {
+    const grid = weeksOf(["Monday", "Tuesday", "Wednesday"], ["Monday"]);
+    grid[5][1] = "heavy"; // Tuesday's Squat (row 6): not sets×reps
+    const result = parseProgram(grid);
+    expect(result.problems.map((p) => p.cell)).toEqual(["B6"]);
+    // Tuesday isn't a training day or a written rest day; it's then a skipped weekday like any other.
+    expect(layout(result.weeks[0])).toEqual([
+      "Monday (day 1)",
+      "Tuesday (added)",
+      "Wednesday (day 2)",
+      "Thursday (added)",
+      "Friday (added)",
+      "Saturday (added)",
+      "Sunday (added)",
+    ]);
+  });
+
+  it("adds nothing to a week whose days aren't in weekday order", () => {
+    const { weeks } = parseProgram(weeksOf(["Wednesday", "Sunday", "Saturday"], ["Wednesday"]));
+    expect(weeks[0].restDays).toEqual([]);
+  });
+
+  it("adds nothing between two headings on the same weekday", () => {
+    const { weeks } = parseProgram(weeksOf(["Saturday AM", "Saturday PM", "Monday"], ["Saturday"]));
+    expect(layout(weeks[0])).toEqual(["Saturday AM (day 1)", "Saturday PM (day 2)", "Sunday (added)", "Monday (day 3)", "Tuesday (added)", "Wednesday (added)", "Thursday (added)", "Friday (added)"]);
+  });
+
+  it("reads short weekday names", () => {
+    const { weeks } = parseProgram(weeksOf(["Wed", "Thurs (2nd BP)", "Sat"], ["Wed"]));
+    expect(layout(weeks[0])).toEqual([
+      "Wed (day 1)",
+      "Thurs (2nd BP) (day 2)",
+      "Friday (added)",
+      "Sat (day 3)",
+      "Sunday (added)",
+      "Monday (added)",
+      "Tuesday (added)",
+    ]);
+  });
+
+  it("adds nothing before the program's first day", () => {
+    const { weeks } = parseProgram(weeksOf(["Friday", "Saturday"], ["Friday"]));
+    expect(weeks[0].days[0].position).toBe(1);
   });
 });

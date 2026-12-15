@@ -49,7 +49,9 @@ export type ImportedExercise = {
 // `day` counts training days only ("Day 2" is the same session every week: what prefill matches on);
 // `position` is the day's place in the week as the sheet lays it out, rest days included (#65).
 export type ImportedDay = { day: number; position: number; name: string; note: string | null; exercises: ImportedExercise[] };
-export type RestDay = { position: number; name: string; note: string | null }; // "Sunday" + "Rest"
+// A rest day (#65): "Sunday" + "Rest", or an empty "Sunday" heading (`listed`), or a weekday the sheet
+// skips altogether, e.g. Friday between Thursday and Saturday (#69: added, `listed: false`).
+export type RestDay = { position: number; name: string; note: string | null; listed: boolean };
 export type ImportedWeek = { week: number; label: string; cell: string; days: ImportedDay[]; restDays: RestDay[] };
 export type SheetProblem = { cell: string; where: string; message: string };
 export type ParsedProgram = {
@@ -83,7 +85,8 @@ type Row = {
   sheetRow: SheetRow;
 };
 
-type DraftDay = { name: string; note: string | null; rest: boolean; rows: Row[]; where: string };
+// `tried`: the heading had exercise rows under it, even if none could be read (then it isn't a rest day).
+type DraftDay = { name: string; note: string | null; rest: boolean; listed: boolean; tried: boolean; rows: Row[]; where: string };
 type DraftWeek = { label: string; cell: string; days: DraftDay[] };
 
 export function parseProgram(values: string[][]): ParsedProgram {
@@ -177,7 +180,7 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
 
     if (WEEKDAY.test(name)) {
       const note = [cols.prescribed, cols.weight, cols.rpe, cols.notes].map((c) => grid.get(row, c)).filter(Boolean).join(" ");
-      day = { name, note: note || null, rest: false, rows: [], where: `${label} › ${name}` };
+      day = { name, note: note || null, rest: false, listed: true, tried: false, rows: [], where: `${label} › ${name}` };
       days.push(day);
       continue;
     }
@@ -194,6 +197,7 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
       day.note = [day.note, ...extra].filter(Boolean).join(" · ") || null;
       continue;
     }
+    day.tried = true;
 
     const prescriptionText = grid.get(row, cols.prescribed);
     const prescription = parsePrescription(prescriptionText);
@@ -236,9 +240,17 @@ function readWeek(grid: Grid, anchor: Anchor, label: string, cell: string, probl
 // ---- Numbering, what's already done, merging rows into exercises ----
 
 function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWeek[] {
-  // Empty headings are dropped. Rest days are kept in their place (#65) but aren't numbered: day numbers
-  // count training days only, so "day 2" is the same session in every week (that's what prefill matches on).
-  const kept = drafts.map((w) => ({ ...w, days: w.days.filter((d) => d.rest || d.rows.length > 0) }));
+  // Rest days are kept in their place (#65) but aren't numbered: day numbers count training days only, so
+  // "day 2" is the same session in every week (that's what prefill matches on). An empty heading is a rest
+  // day too (#69). A heading whose rows couldn't be read is dropped: its rows are reported as problems.
+  const kept = drafts
+    .map((w) => ({
+      ...w,
+      days: w.days
+        .map((d) => (d.rows.length === 0 && !d.tried ? { ...d, rest: true } : d))
+        .filter((d) => d.rest || d.rows.length > 0),
+    }))
+    .filter((w) => w.days.some((d) => !d.rest)); // a week of nothing but rest isn't a week to train
   const training = kept.map((w) => ({ ...w, days: w.days.filter((d) => !d.rest) }));
 
   // What's already done: everything before the LAST day with anything logged is in the past (a row
@@ -251,19 +263,59 @@ function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWee
     return index < lastLogged ? "past" : index === lastLogged ? "current" : "future";
   };
 
-  return kept
-    .filter((w) => w.days.some((d) => !d.rest)) // a week of nothing but rest isn't a week to train
-    .map((w, i) => {
+  return withSkippedDaysAsRest(kept).map((w, i) => {
       const days: ImportedDay[] = [];
       const restDays: RestDay[] = [];
       w.days.forEach((d, j) => {
         const position = j + 1;
-        if (d.rest) restDays.push({ position, name: d.name, note: d.note });
+        if (d.rest) restDays.push({ position, name: d.name, note: d.note, listed: d.listed });
         else days.push({ day: days.length + 1, position, name: d.name, note: d.note, exercises: toExercises(d, stateOf(d), problems) });
       });
       // Weeks are numbered by position: a repeated "Week 1" label can't clash.
       return { week: i + 1, label: w.label, cell: w.cell, days, restDays };
     });
+}
+
+// ---- Weekdays the sheet skips are rest days (#69) ----
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+// 0 = Monday … 6 = Sunday, from a day heading ("Thurs (2nd BP)" → 3). Every heading starts with a weekday:
+// that's how headings are found.
+function weekdayOf(heading: string): number {
+  const word = WEEKDAY.exec(heading)![1].slice(0, 3).toLowerCase();
+  return WEEKDAYS.findIndex((w) => w.slice(0, 3).toLowerCase() === word);
+}
+
+// A week starts on its first listed day. Each listed day sits some days after that start (Wed 0, Thu 1,
+// Sat 3, Mon 5), and the days in the gaps are rest days: before the next listed day, and after the last
+// one up to the day before the next week starts (the block's last week: a full 7 days).
+// Nothing is added to a week whose days aren't in weekday order (Wed, Thu, Sun, Sat): which days were
+// skipped can't be known, and a guess could add a "Saturday" rest day before the real Saturday.
+function withSkippedDaysAsRest(weeks: DraftWeek[]): DraftWeek[] {
+  return weeks.map((week, i) => {
+    const start = weekdayOf(week.days[0].name);
+    const offset = (heading: string) => (weekdayOf(heading) - start + 7) % 7;
+    const offsets = week.days.map((d) => offset(d.name));
+    if (offsets.some((o, j) => j > 0 && o < offsets[j - 1])) return week;
+
+    const nextStart = weeks[i + 1]?.days[0];
+    const lastOffset = nextStart ? (offset(nextStart.name) + 6) % 7 : 6; // the day before the next week's first
+    const rest = (o: number): DraftDay => {
+      const name = WEEKDAYS[(start + o) % 7];
+      return { name, note: null, rest: true, listed: false, tried: false, rows: [], where: `${week.label} › ${name}` };
+    };
+
+    const days: DraftDay[] = [];
+    let expected = 0; // the next day of the week not yet accounted for
+    week.days.forEach((d, j) => {
+      for (; expected < offsets[j]; expected++) days.push(rest(expected));
+      days.push(d);
+      expected = Math.max(expected, offsets[j] + 1); // a second heading on the same weekday adds nothing
+    });
+    for (; expected <= lastOffset; expected++) days.push(rest(expected));
+    return { ...week, days };
+  });
 }
 
 // One exercise per sheet row, exactly as the coach laid it out (#55). A top set and its back-off sets are
