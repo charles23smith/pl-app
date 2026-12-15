@@ -24,6 +24,7 @@ export function ImportPreview({ preview, categories, onCategoryChange, onImport 
           {count(summary.weeks, 'week')} · {count(summary.days, 'training day')} · {count(summary.sets, 'set')}
         </p>
         {summary.doneSets > 0 && <p>{count(summary.doneSets, 'set')} already logged in the sheet.</p>}
+        {summary.addedRestDays > 0 && <p>Added {count(summary.addedRestDays, 'rest day')} for weekdays the sheet doesn't list.</p>}
         <p>
           {summary.next
             ? `Today will start at Week ${summary.next.week}, ${summary.next.name}.`
@@ -196,7 +197,8 @@ function summarise(weeks: PreviewWeek[]) {
   const sets = days.flatMap((d) => d.exercises.flatMap((e) => e.sets))
   // Same rule the Today screen uses: the first day with a set that isn't done.
   const next = days.find((d) => d.exercises.some((e) => e.sets.some((s) => !s.done))) ?? null
-  return { weeks: weeks.length, days: days.length, sets: sets.length, doneSets: sets.filter((s) => s.done).length, next }
+  const addedRestDays = weeks.flatMap((w) => w.restDays).filter((r) => !r.listed).length
+  return { weeks: weeks.length, days: days.length, sets: sets.length, doneSets: sets.filter((s) => s.done).length, next, addedRestDays }
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

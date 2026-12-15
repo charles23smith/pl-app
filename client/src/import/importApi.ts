@@ -37,7 +37,9 @@ export type PreviewSet = {
 }
 export type PreviewExerciseRow = { name: string; note: string | null; comments: string[]; loggedText: string[]; sets: PreviewSet[] }
 export type PreviewDay = { day: number; name: string; note: string | null; exercises: PreviewExerciseRow[] }
-export type PreviewWeek = { week: number; label: string; cell: string; days: PreviewDay[] }
+// listed: false = a weekday the sheet skips, counted as a rest day (#69)
+export type PreviewRestDay = { position: number; name: string; note: string | null; listed: boolean }
+export type PreviewWeek = { week: number; label: string; cell: string; days: PreviewDay[]; restDays: PreviewRestDay[] }
 export type SheetProblem = { cell: string; where: string; message: string }
 export type PreviewExercise = { name: string; category: Category | null; matched: string | null; saved: boolean }
 export type ProgramPreview = {
