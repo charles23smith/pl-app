@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   numeric,
@@ -107,6 +108,9 @@ export const programs = pgTable(
     // the user changed. If these grow, the typo-tolerant fallback is worth building.
     keywordMisses: integer("keyword_misses"),
     categoryCorrections: integer("category_corrections"),
+    // The date of Week 1's first day (#73); every other day's date follows from its weekday. Null: not set
+    // yet (blocks imported before #73), or a block whose days don't name weekdays.
+    startsOn: date("starts_on", { mode: "string" }),
   },
   (t) => [index("programs_user_id_idx").on(t.userId)],
 );

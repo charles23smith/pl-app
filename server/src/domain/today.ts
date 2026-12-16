@@ -49,16 +49,3 @@ export function dayNeighbours(
 export function lastDay(days: DaySummary[]): number | null {
   return trainingDays(days).at(-1)?.id ?? null;
 }
-
-// The rest days just before `dayId`, oldest first, when a finished training day comes before them, so
-// Today can say "Next: Rest day (Sunday), then Monday" (#65). Empty otherwise, e.g. a program that opens
-// with a rest day: nothing has been done yet, so there's no "next".
-export function restDaysBefore(days: DaySummary[], dayId: number): number[] {
-  const ordered = programDays(days);
-  let i = ordered.findIndex((d) => d.id === dayId);
-  if (i === -1) return [];
-  const rest: number[] = [];
-  while (i > 0 && ordered[i - 1].rest) rest.unshift(ordered[--i].id);
-  const before = ordered[i - 1];
-  return before && before.totalSets > 0 && before.incompleteSets === 0 ? rest : [];
-}

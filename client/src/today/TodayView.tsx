@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
-import { formatRowLogged, formatRowTarget, restHint, rowProgress } from './format'
+import { formatDate } from '../dates'
+import { formatRowLogged, formatRowTarget, rowProgress } from './format'
 import { LiftLayout } from './LiftLayout'
+import { StartDate } from './StartDate'
 import type { DayTarget, TodayState } from './useToday'
 import './today.css'
 
@@ -15,9 +17,14 @@ type Props = {
   navigating: boolean // a step to another day is on its way
   actionError: string | null
   onDismissActionError: () => void
+  today: string // the phone's date, "2026-12-15": that day is marked Today
+  onSetStartDate: (startsOn: string) => Promise<string | null> // resolves with why it failed, or null
 }
 
-type DayActions = Pick<Props, 'onSelectRow' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError'>
+type DayActions = Pick<
+  Props,
+  'onSelectRow' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError' | 'today' | 'onSetStartDate'
+>
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
 export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
@@ -81,7 +88,17 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
   )
 }
 
-function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, actionError, onDismissActionError }: { day: Day } & DayActions) {
+function DayView({
+  day,
+  onSelectRow,
+  onWriteToSheet,
+  onShowDay,
+  navigating,
+  actionError,
+  onDismissActionError,
+  today,
+  onSetStartDate,
+}: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
   const isToday = day.id === day.todayId
@@ -93,9 +110,7 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
           <DayArrow label="Previous day" symbol="‹" dayId={day.previousDayId} onShowDay={onShowDay} />
           {/* Announced when it changes, so a screen reader hears which day it moved to */}
           <div className="day-nav__title" aria-live="polite">
-            <p className="today-eyebrow">
-              Week {day.week} · {day.rest ? 'Rest day' : `Day ${day.day}`}
-            </p>
+            <p className="today-eyebrow">{dayMarker(day, today)}</p>
             <h1>{day.name}</h1>
           </div>
           <DayArrow label="Next day" symbol="›" dayId={day.nextDayId} onShowDay={onShowDay} />
@@ -105,7 +120,6 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
             Back to today
           </button>
         )}
-        {isToday && day.restBefore.length > 0 && <p className="rest-hint">{restHint(day)}</p>}
         {day.note && <p className="today-note">{day.note}</p>}
         {!day.rest && (
           <p className="today-progress">
@@ -121,6 +135,7 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
           </button>
         </div>
       )}
+      {day.program.startsOn === null && <StartDate program={day.program} today={today} onSave={onSetStartDate} />}
       {day.rest ? (
         <section className="rest-day" aria-label="Rest day">
           <p className="rest-day__title">Rest day</p>
@@ -134,8 +149,18 @@ function DayView({ day, onSelectRow, onWriteToSheet, onShowDay, navigating, acti
           )}
         />
       )}
+      {day.program.startsOn !== null && <StartDate program={day.program} today={today} onSave={onSetStartDate} />}
     </main>
   )
+}
+
+// Where the day is in the block (#73): "Week 3 · Day 5 · Wed 16 Dec", or "· Today" on today's date, counted
+// from the start date (Week 1 · Day 1) in 7-day weeks. A dated day before the start: "Before Week 1 · …".
+// No date (no start date yet, or a day that can't be dated): the sheet's week and the day's place in it.
+function dayMarker(day: Day, today: string): string {
+  if (day.date === null) return `Week ${day.week} · Day ${day.dayOfWeek}`
+  const date = day.date === today ? 'Today' : formatDate(day.date)
+  return day.place ? `Week ${day.place.week} · Day ${day.place.day} · ${date}` : `Before Week 1 · ${date}`
 }
 
 // At either end of the program the arrow stays focusable but does nothing (aria-disabled, not disabled),

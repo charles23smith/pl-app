@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
 import type { Category } from "../defaults.js";
+import type { IsoDate } from "../domain/calendar.js";
 import type { ResolvedCategories } from "./importCategories.js";
 import type { ProgramPreview } from "./preview.js";
 
@@ -18,6 +19,7 @@ export async function saveImport(
   source: ImportSource,
   preview: ProgramPreview,
   resolved: Extract<ResolvedCategories, { ok: true }>,
+  startsOn: IsoDate | null = null, // the date of Week 1's first day (#73)
 ): Promise<ImportResult> {
   const now = new Date();
 
@@ -57,6 +59,7 @@ export async function saveImport(
         sheetTabTitle: source.tabTitle,
         keywordMisses: resolved.keywordMisses,
         categoryCorrections: resolved.categoryCorrections,
+        startsOn,
       })
       .returning({ id: programs.id });
 

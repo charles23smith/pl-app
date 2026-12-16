@@ -1,5 +1,6 @@
 import { apiFetch } from '../api/client'
 import type { Category } from '../api/types'
+import { localToday } from '../dates'
 import type { PickerConfig } from './googlePicker'
 
 export type SpreadsheetTab = { id: number; title: string }
@@ -50,22 +51,28 @@ export type ProgramPreview = {
   skipped: { label: string; cell: string }[]
   problems: SheetProblem[]
   exercises: PreviewExercise[]
+  // When the block starts (#73): Week 1's first weekday (null: the days don't name weekdays, so no dates),
+  // and the start date suggested for the phone's date.
+  calendar: { startWeekday: string | null; startsOn: string | null }
 }
 
 export type ImportResult = { programId: number; weeks: number; days: number; exercises: number; sets: number; doneSets: number }
 
-// Saves the block as a new program. The server reads the sheet again; only the categories are sent.
+// Saves the block as a new program. The server reads the sheet again; only the choices are sent: categories,
+// and when Week 1 starts (null: the block can't have dates).
 export async function importBlock(
   spreadsheetId: string,
   tabId: number,
   categories: Record<string, Category>,
+  startsOn: string | null,
 ): Promise<ImportResult> {
   return (await apiFetch<ImportResult>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/import`, {
     method: 'POST',
-    body: JSON.stringify({ categories }),
+    body: JSON.stringify(startsOn === null ? { categories } : { categories, startsOn }),
   }))!
 }
 
 export async function getPreview(spreadsheetId: string, tabId: number): Promise<ProgramPreview> {
-  return (await apiFetch<ProgramPreview>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/preview`))!
+  // The phone's date decides the suggested start date.
+  return (await apiFetch<ProgramPreview>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/preview?today=${localToday()}`))!
 }

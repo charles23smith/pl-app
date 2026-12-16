@@ -6,6 +6,7 @@ import {
   type Prescription,
   withoutBrackets,
 } from "./prescription.js";
+import { WEEKDAY, WEEKDAYS, weekdayOf } from "./weekdays.js";
 
 // Turns one tab of the coach's sheet (one training block) into weeks → days → exercises → sets.
 // Pure: cell values in, program and problems out. Nothing is saved here.
@@ -61,7 +62,6 @@ export type ParsedProgram = {
 };
 
 const WEEK_HEADING = /^week\s*(\d+)\s*(?:\(.*\))?$/i;
-const WEEKDAY = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thur?s?|fri|sat|sun)\b/i;
 const REST = /^rest\b/i;
 const REST_ONLY = /^rest\s*(?:day)?[.!]?$/i;
 const IGNORE = /\bignore\b/i;
@@ -278,15 +278,6 @@ function finishWeeks(drafts: DraftWeek[], problems: SheetProblem[]): ImportedWee
 
 // ---- Weekdays the sheet skips are rest days (#69) ----
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-// 0 = Monday … 6 = Sunday, from a day heading ("Thurs (2nd BP)" → 3). Every heading starts with a weekday:
-// that's how headings are found.
-function weekdayOf(heading: string): number {
-  const word = WEEKDAY.exec(heading)![1].slice(0, 3).toLowerCase();
-  return WEEKDAYS.findIndex((w) => w.slice(0, 3).toLowerCase() === word);
-}
-
 // A week starts on its first listed day. Each listed day sits some days after that start (Wed 0, Thu 1,
 // Sat 3, Mon 5), and the days in the gaps are rest days: before the next listed day, and after the last
 // one up to the day before the next week starts (the block's last week: a full 7 days).
@@ -294,8 +285,9 @@ function weekdayOf(heading: string): number {
 // skipped can't be known, and a guess could add a "Saturday" rest day before the real Saturday.
 function withSkippedDaysAsRest(weeks: DraftWeek[]): DraftWeek[] {
   return weeks.map((week, i) => {
-    const start = weekdayOf(week.days[0].name);
-    const offset = (heading: string) => (weekdayOf(heading) - start + 7) % 7;
+    // Every heading here starts with a weekday: that's how headings are found.
+    const start = weekdayOf(week.days[0].name)!;
+    const offset = (heading: string) => (weekdayOf(heading)! - start + 7) % 7;
     const offsets = week.days.map((d) => offset(d.name));
     if (offsets.some((o, j) => j > 0 && o < offsets[j - 1])) return week;
 

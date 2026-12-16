@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { localToday } from '../dates'
 import { findExercise } from './daySets'
 import { RowSheet } from './RowSheet'
 import { TodayView } from './TodayView'
@@ -8,7 +9,8 @@ import { useToday } from './useToday'
 // onUnauthorized: the session is gone (401), so the app should show the Login screen.
 // onImport: open the Import screen (offered when there's no program yet).
 export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () => void; onImport: () => void }) {
-  const { state, reload, showDay, navigating, saveRow, writeToSheet, actionError, dismissActionError } = useToday(onUnauthorized)
+  const { state, reload, showDay, navigating, saveRow, writeToSheet, setStartDate, actionError, dismissActionError } =
+    useToday(onUnauthorized)
   // Only the id is stored; the row itself is looked up fresh, so the sheet never shows stale data.
   const [openRowId, setOpenRowId] = useState<number | null>(null)
   const open = state.status === 'ready' && openRowId !== null ? findExercise(state.day, openRowId) : null
@@ -23,6 +25,8 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
         onImport={onImport}
         onSelectRow={setOpenRowId}
         onWriteToSheet={(id) => void writeToSheet(id)}
+        today={localToday()}
+        onSetStartDate={setStartDate}
         actionError={actionError}
         onDismissActionError={dismissActionError}
       />

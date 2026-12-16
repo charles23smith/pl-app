@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DaySummary, dayNeighbours, lastDay, pickToday, restDaysBefore } from "./today.js";
+import { type DaySummary, dayNeighbours, lastDay, pickToday } from "./today.js";
 
 // A day at `position` in its week with `sets` sets, `left` of them not done yet.
 const day = (id: number, week: number, position: number, sets = 3, left = sets): DaySummary => ({
@@ -95,22 +95,5 @@ describe("rest days (#65)", () => {
 
   it("aren't the last day to look back on", () => {
     expect(lastDay([day(1, 1, 1), rest(2, 1, 2)])).toBe(1);
-  });
-
-  it("just before a day are listed when a finished day comes before them", () => {
-    expect(restDaysBefore(withRest, 13)).toEqual([12]);
-    // Two in a row, across the end of a week: 14 and 20, after 13 once it's done.
-    const done13 = withRest.map((d) => (d.id === 13 ? { ...d, incompleteSets: 0 } : d));
-    expect(restDaysBefore(done13, 21)).toEqual([14, 20]);
-  });
-
-  it("aren't listed when the day before them isn't finished, or there's no day before them", () => {
-    expect(restDaysBefore(withRest, 21)).toEqual([]); // 13 isn't done
-    expect(restDaysBefore(withRest, 11)).toEqual([]); // only rest day 10 before it: the program's start
-    expect(restDaysBefore(withRest, 99)).toEqual([]);
-  });
-
-  it("don't change training-day lookups: none before a day that follows a training day", () => {
-    expect(restDaysBefore([day(1, 1, 1, 3, 0), day(2, 1, 2)], 2)).toEqual([]);
   });
 });

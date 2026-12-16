@@ -4,10 +4,12 @@ import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
 import { db } from "../db/index.js";
 import { categoryEnum, exercises, programs } from "../db/schema.js";
+import type { IsoDate } from "../domain/calendar.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
+import { isoDate, todayQuery } from "../schemas.js";
 import { googleAccessToken } from "../sheets/googleAccess.js";
-import { buildPreview } from "../sheets/preview.js";
+import { blockCalendar, buildPreview, type ProgramPreview } from "../sheets/preview.js";
 import { resolveCategories } from "../sheets/importCategories.js";
 import { saveImport } from "../sheets/saveImport.js";
 import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js";
@@ -27,8 +29,10 @@ const spreadsheetId = z.string().regex(/^[A-Za-z0-9_-]{20,200}$/);
 const params = z.strictObject({ spreadsheetId });
 const tabParams = z.strictObject({ spreadsheetId, tabId: z.coerce.number().int().min(0) });
 // Category per exercise name, as chosen on the preview. Only changed or chosen ones need to be sent.
+// startsOn: the date of Week 1's first day (#73), as chosen on the preview; left out, the suggested one.
 const importBody = z.strictObject({
   categories: z.record(z.string().min(1).max(200), z.enum(categoryEnum.enumValues)).default({}),
+  startsOn: isoDate.optional(),
 });
 
 export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsApi) {
@@ -92,7 +96,9 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
   }
 
   // GET, not POST: it only reads. The tab is named by its id, which survives the tab being renamed.
+  // ?today=2026-12-15 (the phone's date) decides the suggested start date in `calendar`.
   router.get("/:spreadsheetId/tabs/:tabId/preview", async (req, res) => {
+    const { today } = todayQuery.parse(req.query);
     const { user, spreadsheet, tab, preview } = await readBlock(req);
     // Importing the same block again starts a fresh copy: say so before it happens.
     const [previous] = await db
@@ -107,20 +113,41 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
       tab: { id: tab.id, title: tab.title },
       previousImport: previous ?? null,
       ...preview,
+      calendar: calendarOf(preview, today),
     });
   });
 
   router.post("/:spreadsheetId/tabs/:tabId/import", async (req, res) => {
     const body = importBody.safeParse(req.body ?? {});
-    if (!body.success) throw new HttpError(400, "Categories must be squat, bench, deadlift or accessory.");
+    if (!body.success) {
+      const badDate = body.error.issues.some((i) => i.path[0] === "startsOn");
+      throw new HttpError(400, badDate ? "The start date must look like 2026-12-15." : "Categories must be squat, bench, deadlift or accessory.");
+    }
     const { user, spreadsheet, tab, preview } = await readBlock(req);
+
+    const calendar = blockCalendar(preview, serverToday());
+    const { startsOn = calendar.startsOn } = body.data;
+    if (startsOn !== null && calendar.layout.startWeekday === null) {
+      throw new HttpError(400, "This block's days don't name weekdays, so it can't have a start date.");
+    }
 
     const resolved = resolveCategories(preview, body.data.categories);
     if (!resolved.ok) throw new HttpError(resolved.status, resolved.message);
 
     const source = { spreadsheetId: spreadsheet.id, tabId: tab.id, tabTitle: tab.title };
-    res.status(201).json(await saveImport(user.id, source, preview, resolved));
+    res.status(201).json(await saveImport(user.id, source, preview, resolved, startsOn));
   });
 
   return router;
+}
+
+// The calendar part of the preview: { startWeekday: "Wednesday" | null, startsOn: "2026-12-16" | null }.
+function calendarOf(preview: ProgramPreview, today?: IsoDate) {
+  const { startWeekday, startsOn } = blockCalendar(preview, today ?? serverToday());
+  return { startWeekday, startsOn };
+}
+
+// Only a fallback for a client that doesn't send its date: the server's UTC date can be a day off.
+function serverToday(): IsoDate {
+  return new Date().toISOString().slice(0, 10);
 }

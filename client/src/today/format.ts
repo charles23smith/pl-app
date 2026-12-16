@@ -1,4 +1,4 @@
-import type { Day, WorkoutSet } from '../api/types'
+import type { WorkoutSet } from '../api/types'
 
 // Every weight in the app is in kg (powerlifting is contested in kg). One constant, so the unit is
 // written in one place: a later lb/kg setting would only need to change what this is.
@@ -62,11 +62,4 @@ function perSet(values: (number | null)[]): string | null {
 // How much of the row is done.
 export function rowProgress(sets: WorkoutSet[]): { done: number; total: number } {
   return { done: sets.filter((s) => s.completed).length, total: sets.length }
-}
-
-// "Next: Rest day (Sunday), then Monday": after a finished session, Today has moved past the rest day, so
-// say it's there (#65). Several in a row: "Rest days (Saturday, Sunday)".
-export function restHint(day: Pick<Day, 'name' | 'restBefore'>): string {
-  const names = day.restBefore.map((r) => r.name).join(', ')
-  return `Next: ${day.restBefore.length > 1 ? 'Rest days' : 'Rest day'} (${names}), then ${day.name}`
 }

@@ -101,6 +101,29 @@
   margin-bottom: 0;
 }
 
+/* When Week 1 starts (#73) */
+.preview__start {
+  margin: var(--space-3) 0;
+}
+
+.preview__start-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--tap-lg);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--surface-raised);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md); /* 16px: iOS zooms in on smaller inputs */
+  color-scheme: dark;
+}
+
+.preview__start p {
+  margin: var(--space-1) 0 0;
+}
+
 .preview__card--warning {
   border-left: 4px solid var(--accent);
 }
