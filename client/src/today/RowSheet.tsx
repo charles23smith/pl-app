@@ -2,7 +2,7 @@ import { type ChangeEvent, type FormEvent, type RefObject, useEffect, useId, use
 import type { DayExercise } from '../api/types'
 import { backdownView, type BackdownView, topRowLabel } from './backdown'
 import { formatRowTarget, rowProgress, WEIGHT_UNIT } from './format'
-import { initialRowFields, parseRowForm, type RowFields, type SetSave, switchMode } from './rowForm'
+import { initialRowFields, isAsPrescribed, parseRowForm, prescribedRpe, type RowFields, type SetSave, switchMode } from './rowForm'
 import { stepWeight, WEIGHT_STEP, weightValue } from './setForm'
 import { useRecentWeights } from './useRecentWeights'
 import './set-sheet.css'
@@ -28,6 +28,8 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
   const notesId = useId()
   const [error, setError] = useState<string | null>(null)
   const { done, total } = rowProgress(sets)
+  const prescribed = prescribedRpe(sets) // "8", "7-8", or null: no "As prescribed" button (#63)
+  const asPrescribed = isAsPrescribed(fields.rpe, sets)
 
   const topSetRef = useRef<HTMLSelectElement>(null)
   useEffect(() => {
@@ -213,16 +215,30 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
             <span>{total > 1 ? 'Reps per set' : 'Reps'}</span>
             <input inputMode="numeric" autoComplete="off" placeholder="—" value={fields.reps} onChange={update('reps')} />
           </label>
-          <label>
-            <span>RPE</span>
-            <input
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={sets[0]?.targetRpe?.toString() ?? '—'}
-              value={fields.rpe}
-              onChange={update('rpe')}
-            />
-          </label>
+          <div className="set-sheet__rpe">
+            <label>
+              <span>RPE</span>
+              <input
+                inputMode="text" // a range needs the "-" key ("7-8"), which a decimal pad may not have
+                autoComplete="off"
+                placeholder={prescribed ?? '—'}
+                value={fields.rpe}
+                onChange={update('rpe')}
+              />
+            </label>
+            {/* #63: the RPE as the coach wrote it, a range included. Pressed while the box says it;
+                typing something else unpresses it, and pressing it again clears the box. */}
+            {prescribed !== null && (
+              <button
+                type="button"
+                className="weight-chip set-sheet__as-prescribed"
+                aria-pressed={asPrescribed}
+                onClick={() => change({ rpe: asPrescribed ? '' : prescribed })}
+              >
+                As prescribed ({prescribed})
+              </button>
+            )}
+          </div>
         </div>
 
         <label htmlFor={notesId} className="set-sheet__notes-label">

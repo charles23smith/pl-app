@@ -1,5 +1,5 @@
 import type { WorkoutSet } from '../api/types'
-import { parseSetForm } from './setForm'
+import { parseRpe, parseSetForm } from './setForm'
 
 // The logging sheet for one row of the day (#55): the coach's sheet has one Weight, one RPE and one
 // Notes cell per row, so a row is logged as a whole. Pure functions, so every rule here is unit tested.
@@ -17,11 +17,38 @@ export type RowFields = {
 }
 
 // One set as it's sent to PATCH /day-exercises/:id.
-export type SetSave = { id: number; weight: number | null; reps: number | null; rpe: number | null; completed: boolean }
+export type SetSave = {
+  id: number
+  weight: number | null
+  reps: number | null
+  rpe: number | null
+  rpeMax: number | null // a range: rpe–rpeMax (#63)
+  completed: boolean
+}
 
 export type RowParse = { ok: true; sets: SetSave[] } | { ok: false; error: string }
 
 const text = (n: number | null | undefined) => n?.toString() ?? ''
+
+// An RPE as it's typed and as the coach writes it: "8", or a range "7-8".
+export const rpeText = (rpe: number | null, rpeMax: number | null) => (rpe === null ? '' : rpeMax !== null ? `${rpe}-${rpeMax}` : `${rpe}`)
+
+// The row's prescribed RPE, exactly as written ("8", "7-8"), for the "As prescribed" button (#63). null when
+// the prescription has no RPE (a %, kg, or free text).
+export function prescribedRpe(sets: WorkoutSet[]): string | null {
+  const target = sets.find((s) => s.targetRpe !== null)
+  if (!target || target.targetRpe === null) return null
+  const { targetRpe: low, targetRpeMax: high } = target
+  return rpeText(low, high !== null && high > low ? high : null) // "8-8" is just "8"
+}
+
+// Does the RPE box say what was prescribed? "7 - 8" counts as "7-8"; an empty box doesn't.
+export function isAsPrescribed(rpe: string, sets: WorkoutSet[]): boolean {
+  const prescribed = prescribedRpe(sets)
+  const typed = parseRpe(rpe)
+  if (prescribed === null || typed === 'invalid' || typed.rpe === null) return false
+  return rpeText(typed.rpe, typed.rpeMax) === prescribed
+}
 
 // Starting values: what's logged already. Opens in 'each' mode when the sets differ (different weights,
 // or only some done), so nothing logged is hidden or flattened.
@@ -29,12 +56,13 @@ export function initialRowFields(sets: WorkoutSet[]): RowFields {
   const weights = sets.filter((s) => s.weight !== null).map((s) => s.weight)
   const differ = new Set(weights).size > 1
   const partlyDone = sets.some((s) => s.completed) && sets.some((s) => !s.completed)
+  const logged = sets.find((s) => s.rpe !== null)
   return {
     mode: sets.length > 1 && (differ || partlyDone) ? 'each' : 'same',
     weight: text(weights[0]),
     weights: sets.map((s) => text(s.weight)),
     reps: text(sets.find((s) => s.reps !== null)?.reps ?? sets[0]?.targetReps),
-    rpe: text(sets.find((s) => s.rpe !== null)?.rpe),
+    rpe: logged ? rpeText(logged.rpe, logged.rpeMax ?? null) : '',
   }
 }
 
@@ -50,9 +78,9 @@ export function switchMode(fields: RowFields): RowFields {
 export function parseRowForm(fields: RowFields, sets: WorkoutSet[], completed: boolean): RowParse {
   const row = parseSetForm({ weight: fields.mode === 'same' ? fields.weight : '', reps: fields.reps, rpe: fields.rpe })
   if (!row.ok) return row
-  const { weight, reps, rpe } = row.values
+  const { weight, reps, rpe, rpeMax } = row.values
 
-  if (fields.mode === 'same') return { ok: true, sets: sets.map((s) => ({ id: s.id, weight, reps, rpe, completed })) }
+  if (fields.mode === 'same') return { ok: true, sets: sets.map((s) => ({ id: s.id, weight, reps, rpe, rpeMax, completed })) }
 
   const saves: SetSave[] = []
   for (const [i, s] of sets.entries()) {
@@ -60,7 +88,8 @@ export function parseRowForm(fields: RowFields, sets: WorkoutSet[], completed: b
     if (!parsed.ok) return { ok: false, error: `Set ${i + 1}: ${parsed.error}` }
     const w = parsed.values.weight
     // A set without a weight wasn't done: it keeps no reps or RPE either.
-    saves.push({ id: s.id, weight: w, reps: w === null ? null : reps, rpe: w === null ? null : rpe, completed: completed && w !== null })
+    const done = w !== null
+    saves.push({ id: s.id, weight: w, reps: done ? reps : null, rpe: done ? rpe : null, rpeMax: done ? rpeMax : null, completed: completed && done })
   }
   if (completed && saves.every((s) => !s.completed))
     return { ok: false, error: 'Enter a weight for at least one set, or use one weight for every set.' }

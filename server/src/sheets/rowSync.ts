@@ -1,4 +1,4 @@
-import { type Logged, parseLoggedRpe, parseLoggedWeights } from "../domain/prescription.js";
+import { type Logged, loggedRpeRange, parseLoggedRpe, parseLoggedWeights } from "../domain/prescription.js";
 
 // Writing a logged row back to the coach's sheet (#56). Pure: what the cells should say, and whether it's
 // safe to write them. The rules, in order of importance:
@@ -12,7 +12,7 @@ import { type Logged, parseLoggedRpe, parseLoggedWeights } from "../domain/presc
 export type Column = "weight" | "rpe" | "notes";
 export const COLUMNS: Column[] = ["weight", "rpe", "notes"];
 
-export type LoggedSet = { weight: number | null; rpe: number | null; completed: boolean };
+export type LoggedSet = { weight: number | null; rpe: number | null; rpeMax?: number | null; completed: boolean };
 export type KnownCell = { text: string; written: boolean }; // what the app last knew the cell held; did it write it
 export type RowKnown = { nameText: string; prescribedText: string } & Record<Column, KnownCell>;
 export type RowTexts = Record<Column, string>;
@@ -26,21 +26,24 @@ const fmt = (n: number) => String(n); // 142.5 → "142.5", 100 → "100"
 
 // What the row's cells should say, in the sheet's own style. Only done sets count.
 // Weight: "130" when every set is done at the same weight, otherwise one per done set: "225/245/245",
-// "225/245" (2 of 3 done). RPE: "8" when they're all the same, otherwise "7/8/8". Notes as written.
+// "225/245" (2 of 3 done). RPE: "8" when they're all the same, otherwise "7/8/8"; a range as logged,
+// "7-8" (#63). Notes as written.
 export function desiredTexts(sets: LoggedSet[], notes: string | null): RowTexts {
   const done = sets.filter((s) => s.completed);
   return {
-    weight: perSet(done.map((s) => s.weight), done.length === sets.length),
-    rpe: perSet(done.map((s) => s.rpe), true),
+    weight: perSet(done.map((s) => (s.weight === null ? null : fmt(s.weight))), done.length === sets.length),
+    rpe: perSet(done.map(rpeText), true),
     notes: (notes ?? "").trim(),
   };
 }
 
-function perSet(values: (number | null)[], oneValueAllowed: boolean): string {
-  const known = values.filter((v): v is number => v !== null);
+const rpeText = (s: LoggedSet) => (s.rpe === null ? null : s.rpeMax != null ? `${fmt(s.rpe)}-${fmt(s.rpeMax)}` : fmt(s.rpe));
+
+function perSet(values: (string | null)[], oneValueAllowed: boolean): string {
+  const known = values.filter((v): v is string => v !== null);
   if (known.length === 0) return "";
   const allSame = known.length === values.length && known.every((v) => v === known[0]);
-  return allSame && oneValueAllowed ? fmt(known[0]) : known.map(fmt).join("/");
+  return allSame && oneValueAllowed ? known[0] : known.join("/");
 }
 
 // Do two cell texts say the same thing? Equal text, or (weight/RPE) the same numbers per set when read
@@ -51,6 +54,8 @@ export function sameCell(column: Column, a: string, b: string, setCount: number)
   if (x === y) return true;
   if (column === "notes" || x === "" || y === "") return false;
   const read = column === "weight" ? parseLoggedWeights : parseLoggedRpe;
+  // "7-8" and "8" read as the same per-set number, but they say different things (#63)
+  if (column === "rpe" && String(loggedRpeRange(x)) !== String(loggedRpeRange(y))) return false;
   return sameValues(read(x, setCount), read(y, setCount));
 }
 

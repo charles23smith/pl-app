@@ -16,6 +16,13 @@ const imported = (over: Partial<RowKnown> = {}): RowKnown => ({
 const sheet = (over: Partial<SheetNow> = {}): SheetNow => ({ name: "Comp Bench", prescribed: "3x5@8", weight: "", rpe: "", notes: "", ...over });
 
 describe("desiredTexts: the row in the sheet's style", () => {
+  it('an RPE range as logged: "7-8", not 8 (#63)', () => {
+    const range = (weight: number): LoggedSet => ({ weight, rpe: 7, rpeMax: 8, completed: true });
+    expect(desiredTexts([range(130), range(130)], null).rpe).toBe("7-8");
+    expect(desiredTexts([range(130), done(130, 8)], null).rpe).toBe("7-8/8");
+    expect(desiredTexts([{ weight: 100, rpe: 6, rpeMax: 6.5, completed: true }], null).rpe).toBe("6-6.5");
+  });
+
   it("every set done at one weight → one number, like the coach writes it", () => {
     expect(desiredTexts([done(130, 8), done(130, 8), done(130, 8)], null)).toEqual({ weight: "130", rpe: "8", notes: "" });
   });
@@ -47,7 +54,14 @@ describe("sameCell", () => {
     expect(sameCell("weight", "130 all sets", "130", 3)).toBe(true);
     expect(sameCell("weight", "130kg", "130", 3)).toBe(true);
     expect(sameCell("weight", "225/245/245", "225/245/250", 3)).toBe(false);
-    expect(sameCell("rpe", "6-6.5", "6.5", 2)).toBe(true);
+    expect(sameCell("rpe", "6-6.5", "6 - 6.5", 2)).toBe(true);
+  });
+
+  it('an RPE range is not its higher end: "7-8" and "8" differ (#63)', () => {
+    expect(sameCell("rpe", "7-8", "8", 2)).toBe(false);
+    expect(sameCell("rpe", "8", "7-8", 2)).toBe(false);
+    expect(sameCell("rpe", "7-8", "7–8", 2)).toBe(true);
+    expect(sameCell("rpe", "8-8", "8", 2)).toBe(true);
   });
 
   it("notes compare as text; spaces at the ends don't count", () => {

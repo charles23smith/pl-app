@@ -57,6 +57,13 @@
       "when": 1797404104750,
       "tag": "0007_backdown_top_row",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797405941769,
+      "tag": "0008_rpe_range",
+      "breakpoints": true
     }
   ]
 }

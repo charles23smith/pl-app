@@ -70,20 +70,31 @@ export function parseLoggedWeights(text: string, sets: number): Logged {
   return perSet(parts, sets, isWeight);
 }
 
-// RPE cell. "6" → every set 6; "6-6.5" → a range for the whole row: the higher end is kept (the
-// conservative reading for choosing next week's load); "6/7/7" → one per set. "13/12/11" (reps typed
-// in the RPE column) → unreadable.
+// RPE cell. "6" → every set 6; "6-6.5" → a range for the whole row, given here as its higher end (the
+// cautious reading, for comparing cells); the range itself is kept as logged (loggedRpeRange, #63);
+// "6/7/7" → one per set. "13/12/11" (reps typed in the RPE column) → unreadable.
 export function parseLoggedRpe(text: string, sets: number): Logged {
   const cell = withoutBrackets(text);
   if (cell === "") return { kind: "values", values: Array(sets).fill(null) };
   if (SKIPPED.test(cell)) return { kind: "skipped" };
 
-  const range = new RegExp(String.raw`^(${NUMBER})\s*-\s*(${NUMBER})$`).exec(cell);
+  const range = RPE_RANGE.exec(cell);
   if (range) {
     const [low, high] = [Number(range[1]), Number(range[2])];
     return isRpe(low) && isRpe(high) && low <= high ? fill(high, sets, isRpe) : { kind: "unreadable" };
   }
   return perSet(cell.split(/\s*[/,]\s*|\s+/), sets, isRpe);
+}
+
+const RPE_RANGE = new RegExp(String.raw`^(${NUMBER})\s*[-\u2013]\s*(${NUMBER})$`);
+
+// An RPE cell that's one range for the whole row (#63): "7-8" → [7, 8], kept as written rather than
+// as 8. null for anything else, "8-8" included (that's just 8).
+export function loggedRpeRange(text: string): [number, number] | null {
+  const range = RPE_RANGE.exec(withoutBrackets(text));
+  if (!range) return null;
+  const [low, high] = [Number(range[1]), Number(range[2])];
+  return isRpe(low) && isRpe(high) && low < high ? [low, high] : null;
 }
 
 function fill(value: number, sets: number, valid: (n: number) => boolean): Logged {

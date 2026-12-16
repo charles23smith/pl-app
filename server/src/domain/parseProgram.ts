@@ -1,5 +1,6 @@
 import {
   type Logged,
+  loggedRpeRange,
   parseLoggedRpe,
   parseLoggedWeights,
   parsePrescription,
@@ -30,6 +31,7 @@ export type ImportedSet = {
   done: boolean;
   weight: number | null;
   rpe: number | null;
+  loggedRpeMax: number | null; // a logged range, "6-6.5": rpe 6, loggedRpeMax 6.5 (#63)
   cell: string; // the row's Weight cell, e.g. "C14": where results are written back later
 };
 
@@ -324,6 +326,7 @@ function toExercises(day: DraftDay, state: "past" | "current" | "future", proble
     const count = row.prescription.sets;
     const weights = done ? readLogged(parseLoggedWeights(row.weightText, count), row, "weight", day, problems, exercise) : [];
     const rpes = done ? readLogged(parseLoggedRpe(row.rpeText, count), row, "rpe", day, problems, exercise) : [];
+    const rpeRange = done ? loggedRpeRange(row.rpeText) : null; // kept as a range, not as its higher end (#63)
 
     for (let i = 0; i < count; i++) {
       exercise.sets.push({
@@ -335,7 +338,8 @@ function toExercises(day: DraftDay, state: "past" | "current" | "future", proble
         rpeMax: row.prescription.rpeMax,
         done,
         weight: weights[i] ?? null,
-        rpe: rpes[i] ?? null,
+        rpe: rpeRange ? rpeRange[0] : (rpes[i] ?? null),
+        loggedRpeMax: rpeRange ? rpeRange[1] : null,
         cell: row.weightCell,
       });
     }

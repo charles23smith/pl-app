@@ -194,6 +194,8 @@ export const sets = pgTable(
     weight: numeric("weight", { precision: 6, scale: 2, mode: "number" }),
     reps: integer("reps"),
     rpe: numeric("rpe", { precision: 3, scale: 1, mode: "number" }),
+    // A range logged as one ("7-8", #63): rpe 7, rpe_max 8. null for a single RPE.
+    rpeMax: numeric("rpe_max", { precision: 3, scale: 1, mode: "number" }),
     completedAt: timestamp("completed_at", { withTimezone: true }), // null = not done yet
     sheetCell: text("sheet_cell"), // e.g. "C14", in the program's tab: the Weight cell of this set's row
   },
@@ -203,6 +205,7 @@ export const sets = pgTable(
     check("sets_weight_check", sql`${t.weight} >= 0`),
     check("sets_reps_check", sql`${t.reps} >= 0`),
     check("sets_rpe_check", sql`${t.rpe} between 1 and 10`),
+    check("sets_rpe_max_check", sql`${t.rpeMax} is null or (${t.rpe} is not null and ${t.rpeMax} > ${t.rpe} and ${t.rpeMax} <= 10)`),
     check("sets_target_rpe_check", sql`${t.targetRpe} between 1 and 10`),
     check("sets_target_rpe_max_check", sql`${t.targetRpeMax} between 1 and 10 and ${t.targetRpeMax} >= ${t.targetRpe}`),
     check("sets_target_reps_max_check", sql`${t.targetRepsMax} >= ${t.targetReps}`),

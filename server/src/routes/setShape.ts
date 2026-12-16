@@ -15,6 +15,7 @@ export const setColumns = {
   weight: sets.weight,
   reps: sets.reps,
   rpe: sets.rpe,
+  rpeMax: sets.rpeMax,
   completedAt: sets.completedAt,
 };
 
@@ -31,6 +32,7 @@ export type SetRow = Pick<
   | "weight"
   | "reps"
   | "rpe"
+  | "rpeMax"
   | "completedAt"
 >;
 

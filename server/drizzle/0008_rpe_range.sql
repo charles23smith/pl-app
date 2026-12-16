@@ -1,0 +1,2 @@
+ALTER TABLE "sets" ADD COLUMN "rpe_max" numeric(3, 1);--> statement-breakpoint
+ALTER TABLE "sets" ADD CONSTRAINT "sets_rpe_max_check" CHECK ("sets"."rpe_max" is null or ("sets"."rpe" is not null and "sets"."rpe_max" > "sets"."rpe" and "sets"."rpe_max" <= 10));

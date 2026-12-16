@@ -41,11 +41,11 @@ export async function writeRowToSheet(deps: SheetDeps, userId: number, dayExerci
     }
     const [current] = await tx.select({ notes: dayExercises.notes }).from(dayExercises).where(eq(dayExercises.id, dayExerciseId));
     const logged = await tx
-      .select({ weight: sets.weight, rpe: sets.rpe, completedAt: sets.completedAt })
+      .select({ weight: sets.weight, rpe: sets.rpe, rpeMax: sets.rpeMax, completedAt: sets.completedAt })
       .from(sets)
       .where(eq(sets.dayExerciseId, dayExerciseId))
       .orderBy(asc(sets.setNo));
-    const rowSets = logged.map((s) => ({ weight: s.weight, rpe: s.rpe, completed: s.completedAt !== null }));
+    const rowSets = logged.map((s) => ({ weight: s.weight, rpe: s.rpe, rpeMax: s.rpeMax, completed: s.completedAt !== null }));
     const desired = desiredTexts(rowSets, current.notes);
     const known: RowKnown = {
       nameText: row.nameText,

@@ -46,14 +46,14 @@ export function formatRowLogged(sets: WorkoutSet[]): string | null {
   const weights = perSet(sets.map((s) => s.weight))
   const repsDiffer = sets.some((s) => s.reps !== null && s.reps !== s.targetReps)
   const reps = repsDiffer || weights === null ? perSet(sets.map((s) => s.reps)) : null
-  const rpe = perSet(sets.map((s) => s.rpe))
+  const rpe = perSet(sets.map((s) => (s.rpe === null ? null : s.rpeMax ? `${s.rpe}–${s.rpeMax}` : s.rpe))) // "7–8" as logged (#63)
   const parts = [weights && `${weights} ${WEIGHT_UNIT}`, reps && `× ${reps}`, rpe && `@ ${rpe}`].filter(Boolean)
   return parts.length > 0 ? parts.join(' ') : null
 }
 
 // One value per set → "130" when they're all the same, "225/245/245" when not ("–" for a set without
 // one), null when no set has one.
-function perSet(values: (number | null)[]): string | null {
+function perSet(values: (number | string | null)[]): string | null {
   if (values.every((v) => v === null)) return null
   if (values.every((v) => v === values[0])) return String(values[0])
   return values.map((v) => (v === null ? '–' : String(v))).join('/')
