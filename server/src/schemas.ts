@@ -100,13 +100,17 @@ export const patchDayExerciseBody = z
       .optional(),
     sets: z
       .array(
-        z.strictObject({
-          id: z.int({ error: "set id must be a whole number" }).positive("set id must be positive"),
-          weight: weight.nullable(),
-          reps: reps.nullable(),
-          rpe: rpe.nullable(),
-          completed: z.boolean({ error: "completed must be true or false" }),
-        }),
+        z
+          .strictObject({
+            id: z.int({ error: "set id must be a whole number" }).positive("set id must be positive"),
+            weight: weight.nullable(),
+            reps: reps.nullable(),
+            rpe: rpe.nullable(),
+            // The top of an RPE range ("7-8": rpe 7, rpeMax 8, #63). Left out or null: a single RPE.
+            rpeMax: rpe.nullable().optional(),
+            completed: z.boolean({ error: "completed must be true or false" }),
+          })
+          .refine((s) => s.rpeMax == null || (s.rpe !== null && s.rpeMax > s.rpe), "rpeMax must be above rpe"),
       )
       .min(1, "Give at least one set")
       .max(100, "At most 100 sets")

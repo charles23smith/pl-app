@@ -13,7 +13,7 @@ import { setColumns, toSetResponse } from "./setShape.js";
 export function dayExercisesRouter(deps: SheetDeps) {
   const router = Router();
 
-  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, reps, rpe, completed }],
+  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, reps, rpe, rpeMax?, completed }],
   //                                    topRowId?: number | null, topSetNo?: number | null }
   // Saves one row of the day (one sheet row, #55) as a whole: its sets and its notes, like the row's
   // Weight, RPE and Notes cells in the coach's sheet. All of it is saved, or none of it.
@@ -76,6 +76,7 @@ export function dayExercisesRouter(deps: SheetDeps) {
               weight: s.weight,
               reps: s.reps,
               rpe: s.rpe,
+              rpeMax: s.rpeMax ?? null,
               // Keep the original time if it was already done, so editing a finished set doesn't rewrite history.
               completedAt: s.completed ? sql`coalesce(${sets.completedAt}, now())` : null,
             })

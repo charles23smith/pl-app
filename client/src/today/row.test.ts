@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkoutSet } from '../api/types'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
-import { initialRowFields, parseRowForm, type RowFields, switchMode } from './rowForm'
+import { initialRowFields, isAsPrescribed, parseRowForm, prescribedRpe, type RowFields, switchMode } from './rowForm'
 
 let nextId = 1
 // A set with nothing logged; override what a test needs.
@@ -17,6 +17,7 @@ const set = (over: Partial<WorkoutSet> = {}): WorkoutSet => ({
   weight: null,
   reps: null,
   rpe: null,
+  rpeMax: null,
   completed: false,
   ...over,
 })
@@ -73,6 +74,10 @@ describe('formatRowLogged', () => {
   it('shows half kilos and RPEs as written', () => {
     expect(formatRowLogged(sets(2, { weight: 142.5, reps: 5, rpe: 7.5 }))).toBe('142.5 kg @ 7.5')
   })
+
+  it('an RPE range as logged, not its higher end (#63)', () => {
+    expect(formatRowLogged(sets(2, { weight: 130, reps: 5, rpe: 7, rpeMax: 8 }))).toBe('130 kg @ 7–8')
+  })
 })
 
 describe('rowProgress', () => {
@@ -105,8 +110,38 @@ describe('initialRowFields', () => {
     expect(initialRowFields(row)).toMatchObject({ mode: 'each', weights: ['200', '200', ''] })
   })
 
+  it('an RPE range opens as typed: "7-8" (#63)', () => {
+    expect(initialRowFields(sets(2, { weight: 130, rpe: 7, rpeMax: 8, completed: true })).rpe).toBe('7-8')
+  })
+
   it('a single set never opens per set', () => {
     expect(initialRowFields([set({ weight: 100, completed: true })]).mode).toBe('same')
+  })
+})
+
+describe('"As prescribed" RPE (#63)', () => {
+  const at = (targetRpe: number | null, targetRpeMax: number | null = null) => sets(2, { targetRpe, targetRpeMax })
+
+  it('the prescribed RPE exactly as written: one, a range, a half', () => {
+    expect(prescribedRpe(at(8))).toBe('8')
+    expect(prescribedRpe(at(8, 8))).toBe('8')
+    expect(prescribedRpe(at(7, 8))).toBe('7-8')
+    expect(prescribedRpe(at(8.5))).toBe('8.5')
+  })
+
+  it('none when the prescription has no RPE (a %, kg or free text)', () => {
+    expect(prescribedRpe(at(null))).toBeNull()
+    expect(isAsPrescribed('8', at(null))).toBe(false)
+  })
+
+  it('pressed while the box says it, however it was typed', () => {
+    expect(isAsPrescribed('7-8', at(7, 8))).toBe(true)
+    expect(isAsPrescribed(' 7 – 8 ', at(7, 8))).toBe(true)
+    expect(isAsPrescribed('8', at(8))).toBe(true)
+  })
+
+  it('not pressed for anything else: another RPE, its higher end alone, empty, nonsense', () => {
+    for (const rpe of ['8', '7', '7-8.5', '', 'abc']) expect(isAsPrescribed(rpe, at(7, 8)), rpe).toBe(false)
   })
 })
 
@@ -129,7 +164,7 @@ describe('parseRowForm', () => {
 
   it('one weight: every set gets it and is done', () => {
     const r = parseRowForm(same(), row, true)
-    expect(r).toEqual({ ok: true, sets: row.map((s) => ({ id: s.id, weight: 130, reps: 5, rpe: 8, completed: true })) })
+    expect(r).toEqual({ ok: true, sets: row.map((s) => ({ id: s.id, weight: 130, reps: 5, rpe: 8, rpeMax: null, completed: true })) })
   })
 
   it('one empty weight still marks the row done (a bodyweight exercise)', () => {
@@ -142,9 +177,9 @@ describe('parseRowForm', () => {
     expect(r).toEqual({
       ok: true,
       sets: [
-        { id: row[0].id, weight: 225, reps: 5, rpe: 8, completed: true },
-        { id: row[1].id, weight: 245, reps: 5, rpe: 8, completed: true },
-        { id: row[2].id, weight: null, reps: null, rpe: null, completed: false },
+        { id: row[0].id, weight: 225, reps: 5, rpe: 8, rpeMax: null, completed: true },
+        { id: row[1].id, weight: 245, reps: 5, rpe: 8, rpeMax: null, completed: true },
+        { id: row[2].id, weight: null, reps: null, rpe: null, rpeMax: null, completed: false },
       ],
     })
   })
@@ -173,7 +208,23 @@ describe('parseRowForm', () => {
 
   it('checks reps and RPE once for the row', () => {
     expect(parseRowForm(same({ reps: '5.5' }), row, true)).toEqual({ ok: false, error: 'Reps must be a whole number from 0 to 100.' })
-    expect(parseRowForm(each(['100'], { rpe: '11' }), row, true)).toEqual({ ok: false, error: 'RPE must be 1–10, in steps of 0.5.' })
+    const bad = { ok: false, error: 'RPE must be 1–10 in steps of 0.5, or a range like 7-8.' }
+    for (const rpe of ['11', '7.3', '8-7', '7-11', '7-8-9', 'abc', '-8']) expect(parseRowForm(each(['100'], { rpe }), row, true), rpe).toEqual(bad)
+  })
+
+  it('an RPE range is kept as a range: "7-8" is rpe 7 to 8, not 8 (#63)', () => {
+    const rpes = (rpe: string) => {
+      const r = parseRowForm(same({ rpe }), row, true)
+      return r.ok ? [r.sets[0].rpe, r.sets[0].rpeMax] : r.error
+    }
+    expect(rpes('7-8')).toEqual([7, 8])
+    expect(rpes('7 – 8')).toEqual([7, 8])
+    expect(rpes('6-6,5')).toEqual([6, 6.5])
+    expect(rpes('8-8')).toEqual([8, null])
+    expect(rpes('8.5')).toEqual([8.5, null])
+    expect(rpes('')).toEqual([null, null])
+    const r = parseRowForm(each(['100', ''], { rpe: '7-8' }), row.slice(0, 2), true)
+    expect(r.ok && r.sets.map((s) => [s.rpe, s.rpeMax])).toEqual([[7, 8], [null, null]]) // a set not done keeps none
   })
 
   it('accepts a comma as the decimal point', () => {

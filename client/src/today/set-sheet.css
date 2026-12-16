@@ -65,6 +65,20 @@
   gap: var(--space-3);
 }
 
+.set-sheet__rpe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.set-sheet__as-prescribed {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+  font-size: var(--text-sm);
+}
+
 .set-sheet__fields label {
   display: flex;
   flex-direction: column;

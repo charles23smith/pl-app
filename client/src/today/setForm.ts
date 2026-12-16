@@ -4,7 +4,7 @@
 import { WEIGHT_UNIT } from './format'
 
 export type SetFormFields = { weight: string; reps: string; rpe: string }
-export type SetFormValues = { weight: number | null; reps: number | null; rpe: number | null }
+export type SetFormValues = { weight: number | null; reps: number | null; rpe: number | null; rpeMax: number | null }
 export type ParseResult = { ok: true; values: SetFormValues } | { ok: false; error: string }
 
 // "" → null. Accepts "182,5": some phone keyboards show a comma as the decimal key.
@@ -26,11 +26,24 @@ export function parseSetForm(fields: SetFormFields): ParseResult {
   if (reps === 'invalid' || (reps !== null && (!Number.isInteger(reps) || reps < 0 || reps > 100)))
     return { ok: false, error: 'Reps must be a whole number from 0 to 100.' }
 
-  const rpe = toNumber(fields.rpe)
-  if (rpe === 'invalid' || (rpe !== null && (rpe < 1 || rpe > 10 || !isHalfStep(rpe))))
-    return { ok: false, error: 'RPE must be 1–10, in steps of 0.5.' }
+  const rpe = parseRpe(fields.rpe)
+  if (rpe === 'invalid') return { ok: false, error: 'RPE must be 1–10 in steps of 0.5, or a range like 7-8.' }
 
-  return { ok: true, values: { weight, reps, rpe } }
+  return { ok: true, values: { weight, reps, ...rpe } }
+}
+
+// "8" → 8; "7-8" (or "7–8", "7 - 8") → the range 7 to 8, kept as a range (#63); "8-8" → 8; "" → none.
+export function parseRpe(text: string): { rpe: number | null; rpeMax: number | null } | 'invalid' {
+  const isRpe = (n: number | null | 'invalid'): n is number => typeof n === 'number' && n >= 1 && n <= 10 && isHalfStep(n)
+  const parts = text.split(/[-–]/)
+  if (parts.length === 2) {
+    const [low, high] = parts.map(toNumber)
+    if (!isRpe(low) || !isRpe(high) || low > high) return 'invalid'
+    return { rpe: low, rpeMax: high > low ? high : null }
+  }
+  const one = toNumber(text)
+  if (one === null) return { rpe: null, rpeMax: null }
+  return isRpe(one) ? { rpe: one, rpeMax: null } : 'invalid'
 }
 
 export const WEIGHT_STEP = 2.5 // kg per tap of −/+ : the smallest jump with standard plates (1.25 kg a side)

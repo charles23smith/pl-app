@@ -258,9 +258,10 @@ describe("logged results", () => {
       [205, null],
     ]);
     expect(exercise(1, 2, "Machine Press").sets.map((s) => s.weight)).toEqual([225, 245, 245]);
-    expect(setsOf(1, 2, "Comp Bench").map((s) => [s.weight, s.rpe])).toEqual([
-      [125, 6.5],
-      [110, 6.5],
+    // RPE "6-6.5": kept as the range it is (#63)
+    expect(setsOf(1, 2, "Comp Bench").map((s) => [s.weight, s.rpe, s.loggedRpeMax])).toEqual([
+      [125, 6, 6.5],
+      [110, 6, 6.5],
     ]);
     expect(exercise(1, 3, "Stiff Leg Deadlift").sets.map((s) => s.weight)).toEqual([170, 170]);
   });

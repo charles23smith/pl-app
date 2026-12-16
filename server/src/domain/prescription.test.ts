@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backdownPct, parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
+import { backdownPct, loggedRpeRange, parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
 
 // Every prescription form in the coach's real sheet (#44).
 describe("parsePrescription", () => {
@@ -78,6 +78,18 @@ describe("parseLoggedWeights", () => {
 
   it.each(["N/A", "n/a", "skip", "skipped", "-", "x"])("%j means the row was skipped", (text) => {
     expect(parseLoggedWeights(text, 2)).toEqual({ kind: "skipped" });
+  });
+});
+
+describe("loggedRpeRange (#63)", () => {
+  it("one range for the row, kept as written", () => {
+    expect(loggedRpeRange("7-8")).toEqual([7, 8]);
+    expect(loggedRpeRange("6 - 6.5")).toEqual([6, 6.5]);
+    expect(loggedRpeRange("7–8")).toEqual([7, 8]);
+    expect(loggedRpeRange("7-8 (felt easy)")).toEqual([7, 8]);
+  });
+  it("anything else: not a range", () => {
+    for (const text of ["8", "8-8", "8-7", "7/8", "6/7/7", "7-11", "7.3-8", "", "N/A"]) expect(loggedRpeRange(text), text).toBeNull();
   });
 });
 

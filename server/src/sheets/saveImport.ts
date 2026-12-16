@@ -107,6 +107,7 @@ export async function saveImport(
         targetRpeMax: set.rpeMax,
         weight: set.weight,
         rpe: set.rpe,
+        rpeMax: set.loggedRpeMax,
         completedAt: set.done ? now : null,
         sheetCell: set.cell,
       })),

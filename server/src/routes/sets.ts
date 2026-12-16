@@ -24,7 +24,10 @@ setsRouter.patch("/:id", async (req, res) => {
   const changes: PgUpdateSetSource<typeof sets> = {};
   if (body.weight !== undefined) changes.weight = body.weight;
   if (body.reps !== undefined) changes.reps = body.reps;
-  if (body.rpe !== undefined) changes.rpe = body.rpe;
+  if (body.rpe !== undefined) {
+    changes.rpe = body.rpe;
+    changes.rpeMax = null; // one RPE replaces a range (#63)
+  }
   if (body.completed === true) {
     // Keep the original time if it was already done, so editing a finished set doesn't rewrite history.
     changes.completedAt = sql`coalesce(${sets.completedAt}, now())`;

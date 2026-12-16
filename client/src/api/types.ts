@@ -14,6 +14,7 @@ export type WorkoutSet = {
   weight: number | null;
   reps: number | null;
   rpe: number | null;
+  rpeMax: number | null; // a range logged as one, "7-8": rpe 7, rpeMax 8 (#63)
   completed: boolean;
 };
 
