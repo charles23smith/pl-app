@@ -8,14 +8,20 @@ type Props = {
   preview: ProgramPreview
   categories: Record<string, Category | null> // the user's choice per exercise, starting from the guesses
   onCategoryChange: (name: string, category: Category) => void
+  startsOn: string // when Week 1 starts (#73), "2026-12-16"; starts as the suggestion
+  onStartsOnChange: (startsOn: string) => void
   onImport: () => void
 }
 
 // The whole block as the app understood it, before anything is saved: what was skipped, which cells
 // need checking, each exercise's category (changeable), and every week, day and set.
-export function ImportPreview({ preview, categories, onCategoryChange, onImport }: Props) {
+export function ImportPreview({ preview, categories, onCategoryChange, startsOn, onStartsOnChange, onImport }: Props) {
   const summary = summarise(preview.weeks)
   const unchosen = preview.exercises.filter((e) => !categories[e.name]).length
+  // A block whose days name weekdays can have dates, and needs a start date: any day of the week (#73).
+  const startWeekday = preview.calendar.startWeekday
+  const startProblem = startWeekday !== null && startsOn === '' ? 'Choose the date Week 1 starts.' : null
+  const blocked = unchosen > 0 || startProblem !== null
 
   return (
     <div className="preview">
@@ -35,6 +41,25 @@ export function ImportPreview({ preview, categories, onCategoryChange, onImport 
             You imported this block on {new Date(preview.previousImport.importedAt).toLocaleDateString()}. Importing
             it again starts a fresh copy from the sheet; sets logged only in the app stay with the old copy.
           </p>
+        )}
+        {startWeekday && (
+          <div className="preview__start">
+            <label htmlFor="preview-start" className="import__label">
+              Week 1 starts on
+            </label>
+            <input
+              id="preview-start"
+              className="preview__start-input"
+              type="date"
+              value={startsOn}
+              aria-describedby="preview-start-hint"
+              aria-invalid={startProblem !== null}
+              onChange={(e) => onStartsOnChange(e.target.value)}
+            />
+            <p id="preview-start-hint" className={startProblem ? 'preview__attention' : 'preview__muted'}>
+              {startProblem ?? "Any day: it becomes Week 1 · Day 1. Every session stays on its weekday."}
+            </p>
+          </div>
         )}
         {preview.skipped.map((s) => (
           <p key={s.cell} className="preview__muted">
@@ -112,11 +137,16 @@ export function ImportPreview({ preview, categories, onCategoryChange, onImport 
             Choose a category for {count(unchosen, 'exercise')} first.
           </p>
         )}
+        {unchosen === 0 && startProblem && (
+          <p className="preview__attention" id="import-blocked">
+            {startProblem}
+          </p>
+        )}
         <button
           type="button"
           className="button import__primary"
-          disabled={unchosen > 0}
-          aria-describedby={unchosen > 0 ? 'import-blocked' : undefined}
+          disabled={blocked}
+          aria-describedby={blocked ? 'import-blocked' : undefined}
           onClick={onImport}
         >
           Import {count(summary.weeks, 'week')}

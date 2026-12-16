@@ -1,4 +1,5 @@
 import type { Category } from "../defaults.js";
+import { blockLayout, type CalendarDay, defaultStartDate, type IsoDate, type Layout, weekdayName } from "../domain/calendar.js";
 import { guessCategory } from "../domain/categorise.js";
 import { parseProgram, type ParsedProgram } from "../domain/parseProgram.js";
 
@@ -33,4 +34,30 @@ export function buildPreview(values: string[][], savedCategories: Map<string, Ca
     }
   }
   return { ...program, exercises: [...exercises.values()] };
+}
+
+// The parsed block as calendar days (#73): training and rest days, in their places, with what's logged.
+// Ids are made up here: they only need to be unique within the block.
+function calendarDays(program: ParsedProgram): CalendarDay[] {
+  let id = 0;
+  return program.weeks.flatMap((w) => [
+    ...w.days.map((d) => {
+      const sets = d.exercises.flatMap((e) => e.sets);
+      return { id: ++id, week: w.week, position: d.position, name: d.name, rest: false, totalSets: sets.length, incompleteSets: sets.filter((s) => !s.done).length };
+    }),
+    ...w.restDays.map((r) => ({ id: ++id, week: w.week, position: r.position, name: r.name, rest: true, totalSets: 0, incompleteSets: 0 })),
+  ]);
+}
+
+export type BlockCalendar = { layout: Layout; startWeekday: string | null; startsOn: IsoDate | null };
+
+// When the block starts: the weekday Week 1 starts on, and the start date to suggest given the phone's date.
+export function blockCalendar(program: ParsedProgram, today: IsoDate): BlockCalendar {
+  const days = calendarDays(program);
+  const layout = blockLayout(days);
+  return {
+    layout,
+    startWeekday: layout.startWeekday === null ? null : weekdayName(layout.startWeekday),
+    startsOn: defaultStartDate(days, layout, today),
+  };
 }

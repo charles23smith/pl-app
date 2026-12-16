@@ -21,7 +21,7 @@ type ImportState =
   | { status: 'idle' }
   | { status: 'busy'; message: string }
   | ({ status: 'chosen' } & Chosen)
-  | ({ status: 'preview'; preview: ProgramPreview; categories: Record<string, Category | null> } & Chosen)
+  | ({ status: 'preview'; preview: ProgramPreview; categories: Record<string, Category | null>; startsOn: string } & Chosen)
   | { status: 'error'; message: string; needsGoogle: boolean; retry: () => void; back: Chosen | null }
 
 type Props = {
@@ -67,19 +67,19 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       const preview = await getPreview(sheet.id, tabId)
       // Start from the guesses; null (a competition lift that doesn't say which) has to be chosen.
       const categories = Object.fromEntries(preview.exercises.map((e) => [e.name, e.category]))
-      setState({ status: 'preview', sheet, tabId, preview, categories })
+      setState({ status: 'preview', sheet, tabId, preview, categories, startsOn: preview.calendar.startsOn ?? '' })
     } catch (err) {
       fail(err, () => previewBlock({ sheet, tabId }), { sheet, tabId })
     }
   }
 
   async function save(current: Extract<ImportState, { status: 'preview' }>) {
-    const { sheet, tabId, preview, categories } = current
+    const { sheet, tabId, preview, categories, startsOn } = current
     // Every exercise has a category by now (the button is disabled until then).
     const chosen = Object.fromEntries(Object.entries(categories).filter((e): e is [string, Category] => e[1] !== null))
     try {
       setState({ status: 'busy', message: `Importing “${preview.tab.title}”…` })
-      await importBlock(sheet.id, tabId, chosen)
+      await importBlock(sheet.id, tabId, chosen, preview.calendar.startWeekday ? startsOn : null)
       onImported()
     } catch (err) {
       // "Back" returns to the block choice; Try again re-reads and saves with the same choices.
@@ -184,6 +184,8 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
           onCategoryChange={(name, category) =>
             setState({ ...state, categories: { ...state.categories, [name]: category } })
           }
+          startsOn={state.startsOn}
+          onStartsOnChange={(startsOn) => setState({ ...state, startsOn })}
           onImport={() => save(state)}
         />
       )}

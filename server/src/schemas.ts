@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIsoDate } from "./domain/calendar.js";
 import { categoryEnum } from "./db/schema.js";
 
 // Request validation rules (SPEC.md §7). Use inside a route: `const body = registerBody.parse(req.body)`.
@@ -113,3 +114,9 @@ export const patchDayExerciseBody = z
       .optional(),
   })
   .refine((body) => body.notes !== undefined || body.sets !== undefined, "Provide notes, sets, or both");
+
+// A calendar date, "2026-12-15" (#73): the block's start date, or the date on the user's phone.
+export const isoDate = z.string().refine(isIsoDate, "Dates look like 2026-12-15.");
+
+// ?today=2026-12-15: the date on the user's phone, so the server's own time zone never decides "today".
+export const todayQuery = z.object({ today: isoDate.optional() });

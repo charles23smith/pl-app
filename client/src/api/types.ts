@@ -45,8 +45,19 @@ export type Day = {
   name: string;
   note: string | null; // the coach's note on the day
   exercises: DayExercise[];
-  restBefore: { id: number; name: string }[]; // rest days just before this one, after a finished day
+  date: string | null; // "2026-12-16" (#73); null without a start date, or a day that can't be dated
+  place: { week: number; day: number } | null // counted from the start date (Week 1 · Day 1); null before it or undated
+  dayOfWeek: number; // the day's place in the sheet's week, rest days included
+  program: BlockCalendar;
   previousDayId: number | null; // null on the program's first day
   nextDayId: number | null; // null on its last day
   todayId: number | null; // the day Today opens on; null once every set is done
+};
+
+// When the day's block starts (#73).
+export type BlockCalendar = {
+  id: number;
+  startsOn: string | null; // the date of Week 1's first day; null: not set yet
+  startWeekday: string | null; // "Wednesday"; null: the block's days don't name weekdays, so no dates
+  suggestedStartsOn: string | null; // offered when startsOn is null
 };

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
 import { saveRow as saveRowApi, writeRowToSheet } from '../api/dayExercises'
+import { setProgramStart } from '../api/programs'
+import { localToday } from '../dates'
 import type { Day, DayExercise } from '../api/types'
 import { findExercise, replaceExercise } from './daySets'
 import type { SetSave } from './rowForm'
@@ -21,7 +23,8 @@ export type DayTarget = 'today' | 'last' | number
 // Calls the API and turns the outcome into the next screen state. No React here, so it's easy to test.
 export async function fetchDay(target: DayTarget = 'today', signal?: AbortSignal): Promise<TodayState> {
   try {
-    const day = await apiFetch<Day>(`/days/${target}`, { signal }) // /days/today, /days/last or /days/12
+    // /days/today, /days/last or /days/12, with the phone's date (for a suggested start date, #73)
+    const day = await apiFetch<Day>(`/days/${target}?today=${localToday()}`, { signal })
     return day ? { status: 'ready', day } : { status: 'complete' }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return { status: 'logged-out' }
@@ -137,5 +140,34 @@ export function useToday(onUnauthorized: () => void) {
     }
   }
 
-  return { state, reload, showDay, navigating, saveRow, writeToSheet, actionError, dismissActionError: () => setActionError(null) }
+  // When the block starts (#73). Resolves with why it failed (shown by the form), or null once saved; the day
+  // is then loaded again, so every date on screen follows the new start.
+  const setStartDate = async (startsOn: string): Promise<string | null> => {
+    if (state.status !== 'ready') return null
+    const { day } = state
+    try {
+      await setProgramStart(day.program.id, startsOn)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return null
+      }
+      return err instanceof ApiError ? err.message : "Can't reach the server. Try again."
+    }
+    const next = await fetchDay(day.id)
+    if (next.status === 'ready') setState(next)
+    return null
+  }
+
+  return {
+    state,
+    reload,
+    showDay,
+    navigating,
+    saveRow,
+    writeToSheet,
+    setStartDate,
+    actionError,
+    dismissActionError: () => setActionError(null),
+  }
 }

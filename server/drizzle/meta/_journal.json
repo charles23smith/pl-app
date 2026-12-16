@@ -43,6 +43,13 @@
       "when": 1797322957728,
       "tag": "0005_rest_days",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797392280924,
+      "tag": "0006_block_start_date",
+      "breakpoints": true
     }
   ]
 }
