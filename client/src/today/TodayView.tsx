@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
 import { formatDate } from '../dates'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
@@ -120,6 +120,7 @@ function DayView({
             Back to today
           </button>
         )}
+        {isToday && <TodayCalendar day={day} onShowDay={onShowDay} />}
         {day.note && <p className="today-note">{day.note}</p>}
         {!day.rest && (
           <p className="today-progress">
@@ -151,6 +152,39 @@ function DayView({
       )}
       {day.program.startsOn !== null && <StartDate program={day.program} today={today} onSave={onSetStartDate} />}
     </main>
+  )
+}
+
+// Why Today shows this day, when it isn't simply today's date (#72), and the sessions earlier this week that
+// still need logging, each a link to that day.
+function TodayCalendar({ day, onShowDay }: { day: Day; onShowDay: (target: DayTarget) => void }) {
+  const note =
+    day.todayStatus === 'before' && day.program.startsOn
+      ? `Starts ${formatDate(day.program.startsOn)}`
+      : day.todayStatus === 'finished'
+        ? 'Block finished'
+        : day.todayStatus === 'gap'
+          ? 'Nothing in the sheet today: this is the next day.'
+          : day.todayStatus === 'undated'
+            ? "These days in the sheet aren't in weekday order, so Today shows the first session not yet logged."
+            : null
+  return (
+    <>
+      {note && <p className="today-calendar">{note}</p>}
+      {day.missed.length > 0 && (
+        <p className="today-missed">
+          Not logged yet this week:{' '}
+          {day.missed.map((m, i) => (
+            <Fragment key={m.id}>
+              {i > 0 && ' '}
+              <button type="button" className="link-button" onClick={() => onShowDay(m.id)}>
+                {formatDate(m.date)}
+              </button>
+            </Fragment>
+          ))}
+        </p>
+      )}
+    </>
   )
 }
 

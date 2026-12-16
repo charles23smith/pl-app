@@ -46,13 +46,21 @@ export type Day = {
   note: string | null; // the coach's note on the day
   exercises: DayExercise[];
   date: string | null; // "2026-12-16" (#73); null without a start date, or a day that can't be dated
-  place: { week: number; day: number } | null // counted from the start date (Week 1 · Day 1); null before it or undated
+  place: { week: number; day: number } | null; // counted from the start date (Week 1 · Day 1); null before it or undated
   dayOfWeek: number; // the day's place in the sheet's week, rest days included
   program: BlockCalendar;
   previousDayId: number | null; // null on the program's first day
   nextDayId: number | null; // null on its last day
   todayId: number | null; // the day Today opens on; null once every set is done
+  todayStatus: TodayStatus; // how todayId was picked (#72)
+  missed: { id: number; date: string }[]; // training sessions earlier this week not fully logged (#72)
 };
+
+// How Today was picked (#72). With a start date: "date" (the day dated today), "before" (the block hasn't
+// started: Week 1 · Day 1), "finished" (past the last day), "gap" (nothing in the sheet today: the next day),
+// "undated" (today's days can't be dated: the first session not yet logged). "progress": no start date, so
+// the first session not yet logged, as before #72.
+export type TodayStatus = 'date' | 'before' | 'finished' | 'gap' | 'undated' | 'progress';
 
 // When the day's block starts (#73).
 export type BlockCalendar = {

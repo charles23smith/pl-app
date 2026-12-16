@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addDays, blockLayout, blockPlace, type CalendarDay, dateOf, defaultStartDate, isIsoDate, weekdayOfDate } from "./calendar.js";
+import {
+  addDays,
+  blockLayout,
+  blockPlace,
+  type CalendarDay,
+  calendarToday,
+  dateOf,
+  defaultStartDate,
+  isIsoDate,
+  missedThisWeek,
+  weekdayOfDate,
+} from "./calendar.js";
 
 // Weeks as lists of headings; "Rest" days are written "Sunday|rest". `done` = ids whose sets are all logged.
 // Ids are week * 10 + position.
@@ -141,6 +152,75 @@ describe("the start date", () => {
       const days = block([["Bench Volume"]]);
       expect(defaultStartDate(days, blockLayout(days), "2026-12-15")).toBeNull();
     });
+  });
+});
+
+// The real sheet started on Wednesday the 16th: the Deload (ids 11-13) falls on the 13th to 15th, before it.
+// Ids: 21 Wed 16, 22 Thu 17, 23 Fri 18, 24 Sat 19, 25 Sun 20 (rest), 26 Mon 21, 27 Tue 22 (rest), 31 Wed 23.
+const START = "2026-12-16";
+const today = (days: CalendarDay[], date: string, startsOn: string | null = START) => calendarToday(days, blockLayout(days), startsOn, date);
+
+describe("today, by the calendar (#72)", () => {
+  it("is the day dated today, whatever is logged before it", () => {
+    expect(today(block(REAL), "2026-12-17")).toEqual({ status: "date", id: 22 }); // Wednesday not logged: still Thursday
+    expect(today(block(REAL, [21, 22]), "2026-12-17")).toEqual({ status: "date", id: 22 });
+  });
+
+  it("can be a rest day", () => {
+    expect(today(block(REAL), "2026-12-20")).toEqual({ status: "date", id: 25 });
+  });
+
+  it("before the start date: Week 1 · Day 1, even with sheet days dated before it", () => {
+    expect(today(block(REAL), "2026-12-14")).toEqual({ status: "before", id: 21 }); // not the Deload's Monday
+    expect(today(block(REAL), "2026-12-01")).toEqual({ status: "before", id: 21 });
+  });
+
+  it("after the last day: the last training day", () => {
+    expect(today(block(REAL), "2026-12-24")).toEqual({ status: "finished", id: 31 });
+    expect(today(block([["Wednesday", "Thursday|rest"]]), "2026-12-20")).toEqual({ status: "finished", id: 11 });
+  });
+
+  it("a date the sheet has nothing on: the next day", () => {
+    const days = block([["Monday", "Wednesday"], ["Monday"]]); // Tuesday and Thursday to Sunday unlisted
+    expect(today(days, "2026-12-15", "2026-12-14")).toEqual({ status: "gap", id: 12 });
+    expect(today(days, "2026-12-17", "2026-12-14")).toEqual({ status: "gap", id: 21 });
+  });
+
+  it("two sessions on one weekday: the one still to do", () => {
+    const days = block([["Monday AM", "Monday PM"]], [11]);
+    expect(today(days, "2026-12-14", "2026-12-14")).toEqual({ status: "date", id: 12 });
+  });
+
+  it("days that can't be dated: undated, for the caller to fall back on", () => {
+    // Week 2 is out of weekday order: Wednesday the 16th to Sunday the 20th can't be dated.
+    const days = block([["Monday"], ["Wednesday", "Sunday", "Saturday"], ["Monday"]]);
+    expect(today(days, "2026-12-17", "2026-12-14")).toEqual({ status: "undated", id: null });
+    expect(today(days, "2026-12-21", "2026-12-14")).toEqual({ status: "date", id: 31 });
+    // Nothing is dated after a heading without a weekday.
+    expect(today(block([["Monday"], ["Heavy day"]]), "2026-12-20", "2026-12-14")).toEqual({ status: "undated", id: null });
+  });
+
+  it("none without a start date, or for a block that can't have dates", () => {
+    expect(today(block(REAL), "2026-12-17", null)).toBeNull();
+    expect(today(block([["Bench Volume"]]), "2026-12-17")).toBeNull();
+  });
+});
+
+describe("missed this week (#72)", () => {
+  const missed = (days: CalendarDay[], date: string) => missedThisWeek(days, blockLayout(days), START, date).map((m) => `${m.id} ${m.date}`);
+
+  it("lists the unlogged sessions earlier this week, in date order", () => {
+    expect(missed(block(REAL), "2026-12-19")).toEqual(["21 2026-12-16", "22 2026-12-17", "23 2026-12-18"]);
+    expect(missed(block(REAL, [22]), "2026-12-19")).toEqual(["21 2026-12-16", "23 2026-12-18"]);
+  });
+
+  it("not today itself, rest days, or anything before the start date (the Deload)", () => {
+    expect(missed(block(REAL), "2026-12-17")).toEqual(["21 2026-12-16"]);
+    expect(missed(block(REAL), "2026-12-14")).toEqual([]);
+  });
+
+  it("only this week: a new week starts clean", () => {
+    expect(missed(block(REAL), "2026-12-23")).toEqual([]);
   });
 });
 

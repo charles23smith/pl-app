@@ -1,5 +1,7 @@
 // Business rule: which day of the program is "today"? Pure function, no database, easy to test.
 //
+// For a block without a start date (#72 picks by date otherwise, see calendarToday), and as the fallback
+// for days that can't be dated.
 // ASSUMPTION (documented in SPEC.md §3.1 / issue #9): "today" is based on progress, not the calendar.
 //   1. A day is unfinished if it has at least one set that isn't completed.
 //   2. Days with no sets at all are ignored, and so are rest days (#65): there's nothing to log on them.

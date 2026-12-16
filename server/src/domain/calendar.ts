@@ -132,3 +132,71 @@ export function defaultStartDate(days: CalendarDay[], layout: Layout, today: Iso
   const anchorDate = next || !anchor ? addDays(today, shift) : addDays(today, shift === 0 ? 0 : shift - 7);
   return addDays(anchorDate, -offset);
 }
+
+// What Today opens on once the block has a start date (#72): the day dated today, whatever is or isn't logged
+// before it ("stay on the calendar"; missed sessions are pointed out, see missedThisWeek). Only days you can
+// step to count: rest days, and training days with sets.
+//   date     → the day dated today, rest days included
+//   before   → today is before the start date: Week 1 · Day 1 (the first day on or after the start)
+//   finished → today is after the last dated day: the last training day
+//   gap      → the sheet has nothing on today's date (a weekday a week doesn't reach): the next day
+//   undated  → today falls on days that can't be dated (a week out of weekday order, or after a heading
+//              with no weekday); id null: the caller falls back to the first unfinished day
+// null without a start date, or for a block that can't have dates.
+export type TodayStatus = "date" | "before" | "finished" | "gap" | "undated";
+
+export function calendarToday(
+  days: CalendarDay[],
+  layout: Layout,
+  startsOn: IsoDate | null,
+  today: IsoDate,
+): { status: TodayStatus; id: number | null } | null {
+  if (startsOn === null || layout.startWeekday === null) return null;
+  const steppable = days
+    .filter((d) => d.rest || d.totalSets > 0)
+    .sort((a, b) => a.week - b.week || a.position - b.position)
+    .map((d) => ({ day: d, date: dateOf(layout, startsOn, d.id) }));
+  // In-order weeks only move forward, so dated days are in date order too.
+  const dated = steppable.filter((s): s is { day: CalendarDay; date: IsoDate } => s.date !== null);
+  if (dated.length === 0) return null;
+
+  if (today < startsOn) {
+    const first = dated.find((s) => s.date >= startsOn);
+    return first ? { status: "before", id: first.day.id } : { status: "finished", id: lastTraining(dated) };
+  }
+  const onToday = dated.filter((s) => s.date === today);
+  if (onToday.length > 0) {
+    // Two sessions on one weekday: the one still to do.
+    return { status: "date", id: (onToday.find((s) => !s.day.rest && s.day.incompleteSets > 0) ?? onToday[0]).day.id };
+  }
+  const nextIndex = steppable.findIndex((s) => s.date !== null && s.date > today);
+  const before = nextIndex === -1 ? steppable : steppable.slice(0, nextIndex);
+  const lastDatedBefore = before.findLastIndex((s) => s.date !== null);
+  // Undated days between the last dated day before today and the next one: today may well be one of them.
+  const between = nextIndex === -1 ? steppable.slice(lastDatedBefore + 1) : steppable.slice(lastDatedBefore + 1, nextIndex);
+  if (between.some((s) => s.date === null)) return { status: "undated", id: null };
+  if (nextIndex === -1) return { status: "finished", id: lastTraining(dated) };
+  return { status: "gap", id: steppable[nextIndex].day.id };
+}
+
+function lastTraining(dated: { day: CalendarDay }[]): number {
+  return (dated.findLast((s) => !s.day.rest) ?? dated.at(-1)!).day.id;
+}
+
+// The training sessions earlier this week (as counted from the start date, #73) that aren't fully logged, in
+// date order, so Today can point them out (#72). Nothing before the start date counts.
+export function missedThisWeek(
+  days: CalendarDay[],
+  layout: Layout,
+  startsOn: IsoDate | null,
+  today: IsoDate,
+): { id: number; date: IsoDate }[] {
+  const place = blockPlace(startsOn, today);
+  if (startsOn === null || place === null) return [];
+  const weekStart = addDays(startsOn, 7 * (place.week - 1));
+  return days
+    .filter((d) => !d.rest && d.totalSets > 0 && d.incompleteSets > 0)
+    .map((d) => ({ id: d.id, date: dateOf(layout, startsOn, d.id) }))
+    .filter((m): m is { id: number; date: IsoDate } => m.date !== null && m.date >= weekStart && m.date < today)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
