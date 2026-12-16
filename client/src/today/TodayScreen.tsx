@@ -9,10 +9,15 @@ import { useToday } from './useToday'
 // onUnauthorized: the session is gone (401), so the app should show the Login screen.
 // onImport: open the Import screen (offered when there's no program yet).
 export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () => void; onImport: () => void }) {
-  const { state, reload, showDay, navigating, saveRow, writeToSheet, setStartDate, actionError, dismissActionError } =
+  const { state, reload, showDay, navigating, saveRow, writeToSheet, setStartDate, setTopSet, actionError, dismissActionError } =
     useToday(onUnauthorized)
   // Only the id is stored; the row itself is looked up fresh, so the sheet never shows stale data.
   const [openRowId, setOpenRowId] = useState<number | null>(null)
+  const [atTopSet, setAtTopSet] = useState(false) // opened from "Change top set" (#66): focus the top set picker
+  const openRow = (id: number | null, topSet = false) => {
+    setOpenRowId(id)
+    setAtTopSet(topSet)
+  }
   const open = state.status === 'ready' && openRowId !== null ? findExercise(state.day, openRowId) : null
 
   return (
@@ -23,7 +28,8 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
         onShowDay={showDay}
         navigating={navigating}
         onImport={onImport}
-        onSelectRow={setOpenRowId}
+        onSelectRow={(id) => openRow(id)}
+        onChangeTopSet={(id) => openRow(id, true)}
         onWriteToSheet={(id) => void writeToSheet(id)}
         today={localToday()}
         onSetStartDate={setStartDate}
@@ -34,9 +40,12 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
         <RowSheet
           key={open.dayExerciseId} // a different row gets a fresh sheet (fresh fields)
           exercise={open}
-          onClose={() => setOpenRowId(null)}
+          dayRows={state.status === 'ready' ? state.day.exercises : []}
+          focusTopSet={atTopSet}
+          onSetTopSet={(topRowId, topSetNo) => setTopSet(open.dayExerciseId, topRowId, topSetNo)}
+          onClose={() => openRow(null)}
           onSave={(sets, notes) => {
-            setOpenRowId(null) // close at once: the row already shows the new values (optimistic)
+            openRow(null) // close at once: the row already shows the new values (optimistic)
             void saveRow(open.dayExerciseId, sets, notes !== open.notes ? notes : undefined) // notes only if changed
           }}
         />

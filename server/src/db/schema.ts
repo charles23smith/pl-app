@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -15,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 // Every foreign key uses ON DELETE CASCADE: deleting a parent row deletes the rows that depend on it.
+// One exception: day_exercises.top_row_id (#66) is only a pointer, so it's SET NULL.
 // Ownership chain: users → programs → program_days → day_exercises → sets.
 
 // Postgres enum: the database itself rejects any other value.
@@ -158,9 +160,14 @@ export const dayExercises = pgTable(
     notes: text("notes"),
     // Logged cells from the sheet that weren't numbers ("3 plates 25 10 5"), kept as written.
     loggedText: text("logged_text"),
+    // A %-backdown row's top set, as the athlete chose it (#66): an earlier row of the same day, and one of
+    // its sets (null: the heaviest). Null until chosen: the day response then guesses one.
+    topRowId: integer("top_row_id").references((): AnyPgColumn => dayExercises.id, { onDelete: "set null" }),
+    topSetNo: integer("top_set_no"),
   },
   (t) => [
     unique("day_exercises_day_position_unique").on(t.dayId, t.position),
+    check("day_exercises_top_set_no_check", sql`${t.topSetNo} >= 1`),
     index("day_exercises_exercise_id_idx").on(t.exerciseId), // recent-weights lookup by exercise
     check("day_exercises_position_check", sql`${t.position} >= 1`),
     check("day_exercises_notes_length_check", sql`char_length(${t.notes}) <= 2000`),

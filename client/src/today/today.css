@@ -346,6 +346,25 @@
   font-weight: 600;
 }
 
+/* A backdown row's weights (#66): "−12% of 180: 157.5 or 160" */
+.exercise-card__backdown-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.exercise-card__backdown {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.exercise-card__backdown-row .link-button {
+  font-size: var(--text-sm);
+}
+
 .today-note,
 .exercise-card__coach-note {
   margin: var(--space-1) 0 var(--space-2);

@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
 import { dayExercises, programDays, programs, sets } from "../db/schema.js";
+import { backdownPct } from "../domain/prescription.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
 import { idParam, patchDayExerciseBody } from "../schemas.js";
@@ -12,15 +13,19 @@ import { setColumns, toSetResponse } from "./setShape.js";
 export function dayExercisesRouter(deps: SheetDeps) {
   const router = Router();
 
-  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, reps, rpe, completed }] }
+  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, reps, rpe, completed }],
+  //                                    topRowId?: number | null, topSetNo?: number | null }
   // Saves one row of the day (one sheet row, #55) as a whole: its sets and its notes, like the row's
   // Weight, RPE and Notes cells in the coach's sheet. All of it is saved, or none of it.
+  // topRowId / topSetNo (#66): a %-backdown row's top set, an earlier row of the same day and one of its
+  // sets (null: the heaviest); topRowId null goes back to the guessed one.
   //   200 → { dayExerciseId, notes, sets, sheet } (every set of the row, as stored)
   //         sheet: the row was then written to the coach's sheet (#56): { pending, message } — pending if the
   //         sheet is still behind, with why; null if the row isn't from a sheet. A failed write never fails
   //         the save: the app is the record, the sheet a copy.
-  //   400 → invalid id or body, or a set that isn't part of this row
-  //   404 → no such row, OR it belongs to another user (same answer, so ids can't be probed)
+  //   400 → invalid id or body, a set that isn't part of this row, a top set on a row that isn't a %
+  //         backdown, or a top row that isn't earlier on the same day / a set it doesn't have
+  //   404 → no such row (or top row), OR it belongs to another user (same answer, so ids can't be probed)
   router.patch("/:id", async (req, res) => {
     const user = currentUser(req);
     const { id } = idParam.parse(req.params);
@@ -29,7 +34,7 @@ export function dayExercisesRouter(deps: SheetDeps) {
     const result = await db.transaction(async (tx) => {
       // 1. The row, only if this user owns it: day_exercises → program_days → programs.user_id.
       const [row] = await tx
-        .select({ id: dayExercises.id, notes: dayExercises.notes })
+        .select({ id: dayExercises.id, notes: dayExercises.notes, dayId: dayExercises.dayId, position: dayExercises.position })
         .from(dayExercises)
         .innerJoin(programDays, eq(programDays.id, dayExercises.dayId))
         .innerJoin(programs, eq(programs.id, programDays.programId))
@@ -42,6 +47,15 @@ export function dayExercisesRouter(deps: SheetDeps) {
       if (body.notes !== undefined) {
         await tx.update(dayExercises).set({ notes: body.notes }).where(eq(dayExercises.id, id));
         notes = body.notes;
+      }
+
+      // 2b. The top set (#66).
+      if (body.topRowId !== undefined) {
+        if (body.topRowId !== null) await checkTopSet(tx, user.id, row, body.topRowId, body.topSetNo ?? null);
+        await tx
+          .update(dayExercises)
+          .set({ topRowId: body.topRowId, topSetNo: body.topRowId === null ? null : (body.topSetNo ?? null) })
+          .where(eq(dayExercises.id, id));
       }
 
       // 3. Sets. Every id must be a set of THIS row: the row was checked above, so this is what stops
@@ -86,4 +100,42 @@ export function dayExercisesRouter(deps: SheetDeps) {
   });
 
   return router;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// A top set has to make sense for the row (#66): the row is a % backdown, and the top row is the user's
+// (404 otherwise, like any other id), an earlier row of the same day, with that set.
+async function checkTopSet(
+  tx: Tx,
+  userId: number,
+  row: { id: number; dayId: number; position: number },
+  topRowId: number,
+  topSetNo: number | null,
+) {
+  const [first] = await tx
+    .select({ prescription: sets.prescription })
+    .from(sets)
+    .where(eq(sets.dayExerciseId, row.id))
+    .orderBy(asc(sets.setNo))
+    .limit(1);
+  if (backdownPct(first?.prescription ?? null) === null) throw new HttpError(400, "Only a % backdown row has a top set.");
+
+  const [top] = await tx
+    .select({ dayId: dayExercises.dayId, position: dayExercises.position })
+    .from(dayExercises)
+    .innerJoin(programDays, eq(programDays.id, dayExercises.dayId))
+    .innerJoin(programs, eq(programs.id, programDays.programId))
+    .where(and(eq(dayExercises.id, topRowId), eq(programs.userId, userId)));
+  if (!top) throw new HttpError(404, "Top set not found");
+  if (top.dayId !== row.dayId || top.position >= row.position) {
+    throw new HttpError(400, "The top set must be an earlier row of the same day.");
+  }
+  if (topSetNo !== null) {
+    const [has] = await tx
+      .select({ id: sets.id })
+      .from(sets)
+      .where(and(eq(sets.dayExerciseId, topRowId), eq(sets.setNo, topSetNo)));
+    if (!has) throw new HttpError(400, `The top row has no set ${topSetNo}.`);
+  }
 }

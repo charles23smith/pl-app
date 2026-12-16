@@ -104,3 +104,18 @@ function perSet(parts: string[], sets: number, valid: (n: number) => boolean): L
 export function withoutBrackets(text: string): string {
   return text.replace(/\([^)]*\)?|\[[^\]]*\]?/g, " ").replace(/\s+/g, " ").trim();
 }
+
+// A backdown's % off the top set (#66), from the prescription: "2x4@-14%" → [14, 14]; "@-12-14%" → [12, 14];
+// "@-10% of rep set", "@12% less" → [10, 10], [12, 12]. null for anything else, a "+5%" included.
+export function backdownPct(prescription: string | null): [number, number] | null {
+  const intensity = prescription === null ? null : parsePrescription(prescription)?.intensity;
+  if (!intensity) return null;
+  const text = intensity.toLowerCase().replace(/[−–]/g, "-");
+  const m =
+    new RegExp(String.raw`^-\s*(${NUMBER})(?:\s*%?\s*-\s*(${NUMBER}))?\s*%`).exec(text) ??
+    new RegExp(String.raw`^(${NUMBER})(?:\s*%?\s*-\s*(${NUMBER}))?\s*%\s*(?:less|lighter|off|down)\b`).exec(text);
+  if (!m) return null;
+  const low = Number(m[1]);
+  const high = m[2] ? Number(m[2]) : low;
+  return low > 0 && high < 100 && low <= high ? [low, high] : null;
+}
