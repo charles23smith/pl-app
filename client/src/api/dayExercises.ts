@@ -15,3 +15,9 @@ export async function saveRow(dayExerciseId: number, changes: { sets?: SetSave[]
 export async function writeRowToSheet(dayExerciseId: number): Promise<SheetState | null> {
   return (await apiFetch<{ sheet: SheetState | null }>(`/day-exercises/${dayExerciseId}/sheet`, { method: 'POST' }))!.sheet
 }
+
+// PATCH /day-exercises/:id { topRowId, topSetNo } → a backdown row's top set (#66): an earlier row of the day
+// and one of its sets (null: the heaviest). topRowId null goes back to the guessed one.
+export async function setTopSet(dayExerciseId: number, topRowId: number | null, topSetNo: number | null): Promise<void> {
+  await apiFetch(`/day-exercises/${dayExerciseId}`, { method: 'PATCH', body: JSON.stringify({ topRowId, topSetNo }) })
+}

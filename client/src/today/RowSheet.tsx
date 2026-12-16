@@ -1,5 +1,6 @@
-import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import type { DayExercise } from '../api/types'
+import { backdownView, type BackdownView, topRowLabel } from './backdown'
 import { formatRowTarget, rowProgress, WEIGHT_UNIT } from './format'
 import { initialRowFields, parseRowForm, type RowFields, type SetSave, switchMode } from './rowForm'
 import { stepWeight, WEIGHT_STEP, weightValue } from './setForm'
@@ -8,7 +9,10 @@ import './set-sheet.css'
 
 type Props = {
   exercise: DayExercise
+  dayRows: DayExercise[] // every row of the day: a backdown's top set is one of them (#66)
   onSave: (sets: SetSave[], notes: string | null) => void // notes: trimmed (blank → null)
+  onSetTopSet: (topRowId: number | null, topSetNo: number | null) => Promise<string | null> // why it failed, or null
+  focusTopSet?: boolean // opened from the card's "Change top set": start at the top set picker
   onClose: () => void
 }
 
@@ -16,7 +20,7 @@ type Props = {
 // every set (or one per set), one reps and one RPE for the row, and the row's notes.
 // Built on the native <dialog>: showModal() gives focus trapping, Esc-to-close and an inert background
 // for free (better accessibility than a hand-made overlay).
-export function RowSheet({ exercise, onSave, onClose }: Props) {
+export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet = false, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const { sets } = exercise
   const [fields, setFields] = useState(() => initialRowFields(sets))
@@ -25,9 +29,20 @@ export function RowSheet({ exercise, onSave, onClose }: Props) {
   const [error, setError] = useState<string | null>(null)
   const { done, total } = rowProgress(sets)
 
+  const topSetRef = useRef<HTMLSelectElement>(null)
   useEffect(() => {
     dialogRef.current?.showModal()
-  }, [])
+    // From "Change top set": open the list straight away where the browser allows it (Chrome); elsewhere
+    // (iOS Safari) the picker is focused and one tap away. After showModal, which sets its own focus.
+    if (focusTopSet && topSetRef.current) {
+      topSetRef.current.focus()
+      try {
+        topSetRef.current.showPicker()
+      } catch {
+        // not supported, or no user gesture: focused is enough
+      }
+    }
+  }, [focusTopSet])
 
   const change = (next: Partial<RowFields>) => {
     setFields((f) => ({ ...f, ...next }))
@@ -72,6 +87,11 @@ export function RowSheet({ exercise, onSave, onClose }: Props) {
     else weightRef.current?.focus()
   }
 
+  // ---- A backdown row (#66): its top set, and the weights it works out to. A suggestion fills every set.
+  const backdown = backdownView(exercise, dayRows)
+  const everySet = perSet ? (new Set(fields.weights).size === 1 ? weightValue(fields.weights[0]) : null) : weightValue(fields.weight)
+  const fillEvery = (weight: number) => change({ weight: String(weight), weights: fields.weights.map(() => String(weight)) })
+
   return (
     <dialog
       ref={dialogRef}
@@ -86,6 +106,17 @@ export function RowSheet({ exercise, onSave, onClose }: Props) {
         <div className="set-sheet__grabber" aria-hidden="true" />
         <h2 id="set-sheet-title">{exercise.name}</h2>
         <p className="set-sheet__target">Target: {formatRowTarget(sets)}</p>
+        {backdown && (
+          <BackdownPanel
+            exercise={exercise}
+            dayRows={dayRows}
+            view={backdown}
+            selected={everySet}
+            onFill={fillEvery}
+            onSetTopSet={onSetTopSet}
+            selectRef={topSetRef}
+          />
+        )}
 
         <div className="weight-picker" role="group" aria-labelledby={weightLabelId}>
           <div className="weight-picker__heading">
@@ -228,5 +259,97 @@ export function RowSheet({ exercise, onSave, onClose }: Props) {
         </div>
       </form>
     </dialog>
+  )
+}
+
+// A backdown row's top set and the weights it works out to (#66). Choosing a top set saves it at once (it's
+// about the row, not this log); a suggestion only fills the weight boxes, saved with the row.
+function BackdownPanel({
+  exercise,
+  dayRows,
+  view,
+  selected,
+  onFill,
+  onSetTopSet,
+  selectRef,
+}: {
+  exercise: DayExercise
+  dayRows: DayExercise[]
+  view: BackdownView
+  selected: number | null // the weight every set has, if they all have the same
+  onFill: (weight: number) => void
+  onSetTopSet: Props['onSetTopSet']
+  selectRef: RefObject<HTMLSelectElement | null>
+}) {
+  const b = exercise.backdown!
+  const selectId = useId()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const earlier = dayRows.filter((r) => r.position < exercise.position)
+  const value = b.topRowId === null ? '' : `${b.topRowId}${b.topSetNo === null ? '' : `:${b.topSetNo}`}`
+
+  const choose = async (choice: string) => {
+    const [row, set] = choice.split(':')
+    setSaving(true)
+    setError(await onSetTopSet(row ? Number(row) : null, set ? Number(set) : null))
+    setSaving(false)
+  }
+
+  return (
+    <div className="backdown">
+      <label htmlFor={selectId} className="backdown__label">
+        Top set
+      </label>
+      <select ref={selectRef} id={selectId} className="backdown__select" value={value} disabled={saving} onChange={(e) => void choose(e.target.value)}>
+        {b.topRowId === null && <option value="">Choose the top set</option>}
+        {earlier.map((r) => {
+          const weighed = r.sets.filter((s) => s.weight !== null)
+          // Sets to pick from: when their saved weights differ, or one was picked before.
+          const bySet = new Set(weighed.map((s) => s.weight)).size > 1 || (b.topRowId === r.dayExerciseId && b.topSetNo !== null)
+          return [
+            <option key={r.dayExerciseId} value={String(r.dayExerciseId)}>
+              {topRowLabel(r)}
+              {bySet ? ' · heaviest' : ''}
+            </option>,
+            ...(bySet
+              ? r.sets.map((s) => (
+                  <option key={`${r.dayExerciseId}:${s.setNo}`} value={`${r.dayExerciseId}:${s.setNo}`}>
+                    {topRowLabel(r, s.setNo)}
+                    {s.weight === null ? '' : ` (${s.weight} kg)`}
+                  </option>
+                ))
+              : []),
+          ]
+        })}
+      </select>
+      {error && (
+        <p className="backdown__hint backdown__hint--error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {view.top === null || view.options.length === 0 ? (
+        <p className="backdown__hint">
+          {view.topRow ? `Log ${topRowLabel(view.topRow, b.topSetNo)} to see the weights for ${view.label}.` : `Choose the top set to see the weights for ${view.label}.`}
+        </p>
+      ) : (
+        <div className="backdown__suggest" role="group" aria-label={`${view.label} of ${view.top} kg: fill every set`}>
+          <span className="backdown__of">
+            {view.label} of {view.top}:
+          </span>
+          {view.options.map((o) => (
+            <button
+              key={o.weight}
+              type="button"
+              className="weight-chip backdown__chip"
+              aria-pressed={selected === o.weight}
+              onClick={() => onFill(o.weight)}
+            >
+              {o.weight} <span className="backdown__pct">−{o.pct}%</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

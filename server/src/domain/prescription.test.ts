@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
+import { backdownPct, parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
 
 // Every prescription form in the coach's real sheet (#44).
 describe("parsePrescription", () => {
@@ -102,5 +102,31 @@ describe("parseLoggedRpe", () => {
   it("N/A means skipped, empty means nothing logged", () => {
     expect(parseLoggedRpe("N/A", 1)).toEqual({ kind: "skipped" });
     expect(parseLoggedRpe("", 2)).toEqual({ kind: "values", values: [null, null] });
+  });
+});
+
+describe("backdownPct (#66)", () => {
+  it.each([
+    ["2x4@-14%", [14, 14]],
+    ["1x6@-12.5% of rep set", [12.5, 12.5]],
+    ["2x7@-10% of rep set", [10, 10]],
+    ["2x6@-12-14%", [12, 14]],
+    ["2x6@-12%-14%", [12, 14]],
+    ["3x5@12% less", [12, 12]],
+    ["3x5@10-15% lighter", [10, 15]],
+    ["3x5@−12%", [12, 12]],
+  ])("%j → %j", (text, expected) => {
+    expect(backdownPct(text)).toEqual(expected);
+  });
+
+  it.each(["3x5@8", "3x5@7-8", "3x5@+5%", "1x1@10kg more than top", "2x4@+10-15kg of top", "3x5@12%", "3x5@-14-12%", "3x5@-0%", "Heavy single", "3x5"])(
+    "%j isn't a backdown",
+    (text) => {
+      expect(backdownPct(text)).toBeNull();
+    },
+  );
+
+  it("nothing without a prescription", () => {
+    expect(backdownPct(null)).toBeNull();
   });
 });

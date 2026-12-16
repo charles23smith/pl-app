@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
 import { formatDate } from '../dates'
+import { backdownView } from './backdown'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
 import { LiftLayout } from './LiftLayout'
 import { StartDate } from './StartDate'
@@ -12,6 +13,7 @@ type Props = {
   onRetry: () => void
   onImport: () => void
   onSelectRow: (dayExerciseId: number) => void // tap a row → open the logging sheet
+  onChangeTopSet: (dayExerciseId: number) => void // "Change top set" on a backdown (#66) → the sheet, at its top set
   onWriteToSheet: (dayExerciseId: number) => void // "Write to sheet": try the coach's sheet again
   onShowDay: (target: DayTarget) => void // step to another day
   navigating: boolean // a step to another day is on its way
@@ -23,7 +25,7 @@ type Props = {
 
 type DayActions = Pick<
   Props,
-  'onSelectRow' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError' | 'today' | 'onSetStartDate'
+  'onSelectRow' | 'onChangeTopSet' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError' | 'today' | 'onSetStartDate'
 >
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
@@ -91,6 +93,7 @@ function StatusMessage({ title, body, action }: { title: string; body: string; a
 function DayView({
   day,
   onSelectRow,
+  onChangeTopSet,
   onWriteToSheet,
   onShowDay,
   navigating,
@@ -146,7 +149,14 @@ function DayView({
         <LiftLayout
           exercises={day.exercises}
           renderRow={(exercise) => (
-            <ExerciseCard key={exercise.dayExerciseId} exercise={exercise} onSelectRow={onSelectRow} onWriteToSheet={onWriteToSheet} />
+            <ExerciseCard
+              key={exercise.dayExerciseId}
+              exercise={exercise}
+              dayRows={day.exercises}
+              onSelectRow={onSelectRow}
+              onChangeTopSet={onChangeTopSet}
+              onWriteToSheet={onWriteToSheet}
+            />
           )}
         />
       )}
@@ -216,11 +226,15 @@ function DayArrow({ label, symbol, dayId, onShowDay }: { label: string; symbol: 
 // One card = one row of the coach's sheet (#55): the prescription as written, and one tap target to log it.
 function ExerciseCard({
   exercise,
+  dayRows,
   onSelectRow,
+  onChangeTopSet,
   onWriteToSheet,
 }: {
   exercise: DayExercise
+  dayRows: DayExercise[]
   onSelectRow: (dayExerciseId: number) => void
+  onChangeTopSet: (dayExerciseId: number) => void
   onWriteToSheet: (dayExerciseId: number) => void
 }) {
   return (
@@ -230,6 +244,15 @@ function ExerciseCard({
         <span className={`chip chip--${exercise.category}`}>{exercise.category}</span>
       </div>
       {exercise.coachNote && <p className="exercise-card__coach-note">{exercise.coachNote}</p>}
+      {exercise.backdown && (
+        <div className="exercise-card__backdown-row">
+          <p className="exercise-card__backdown">{backdownView(exercise, dayRows)!.line}</p>
+          {/* The guess can be wrong (a day with two squat rows above it), so changing it is one tap away */}
+          <button type="button" className="link-button" onClick={() => onChangeTopSet(exercise.dayExerciseId)}>
+            {exercise.backdown.topRowId === null ? 'Choose top set' : 'Change top set'}
+          </button>
+        </div>
+      )}
       <div className="set-list">
         <RowButton exercise={exercise} onSelect={() => onSelectRow(exercise.dayExerciseId)} />
       </div>

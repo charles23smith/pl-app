@@ -112,8 +112,17 @@ export const patchDayExerciseBody = z
       .max(100, "At most 100 sets")
       .refine((list) => new Set(list.map((s) => s.id)).size === list.length, "Each set may appear only once")
       .optional(),
+    // A %-backdown row's top set (#66): an earlier row of the same day, and one of its sets (null: the
+    // heaviest). topRowId null clears the choice, back to the guess.
+    topRowId: z.int({ error: "topRowId must be a whole number or null" }).positive("topRowId must be positive").nullable().optional(),
+    topSetNo: z.int({ error: "topSetNo must be a whole number or null" }).min(1, "topSetNo starts at 1").nullable().optional(),
   })
-  .refine((body) => body.notes !== undefined || body.sets !== undefined, "Provide notes, sets, or both");
+  .refine((body) => body.topSetNo === undefined || body.topRowId !== undefined, "topSetNo goes with topRowId")
+  .refine((body) => !(body.topRowId === null && body.topSetNo != null), "No top set number without a top row")
+  .refine(
+    (body) => body.notes !== undefined || body.sets !== undefined || body.topRowId !== undefined,
+    "Provide notes, sets, a top set, or several",
+  );
 
 // A calendar date, "2026-12-15" (#73): the block's start date, or the date on the user's phone.
 export const isoDate = z.string().refine(isIsoDate, "Dates look like 2026-12-15.");

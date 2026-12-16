@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
-import { saveRow as saveRowApi, writeRowToSheet } from '../api/dayExercises'
+import { saveRow as saveRowApi, setTopSet as setTopSetApi, writeRowToSheet } from '../api/dayExercises'
 import { setProgramStart } from '../api/programs'
 import { localToday } from '../dates'
 import type { Day, DayExercise } from '../api/types'
@@ -140,13 +140,13 @@ export function useToday(onUnauthorized: () => void) {
     }
   }
 
-  // When the block starts (#73). Resolves with why it failed (shown by the form), or null once saved; the day
-  // is then loaded again, so every date on screen follows the new start.
-  const setStartDate = async (startsOn: string): Promise<string | null> => {
+  // Saves something about the day, then loads the day again so everything on screen follows it. Resolves with
+  // why it failed (shown where it was asked), or null once saved.
+  const saveAndReload = async (save: (day: Day) => Promise<unknown>): Promise<string | null> => {
     if (state.status !== 'ready') return null
     const { day } = state
     try {
-      await setProgramStart(day.program.id, startsOn)
+      await save(day)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
@@ -159,6 +159,13 @@ export function useToday(onUnauthorized: () => void) {
     return null
   }
 
+  // When the block starts (#73): every date on screen follows it.
+  const setStartDate = (startsOn: string) => saveAndReload((day) => setProgramStart(day.program.id, startsOn))
+
+  // A backdown row's top set (#66): the suggested weights follow it.
+  const setTopSet = (dayExerciseId: number, topRowId: number | null, topSetNo: number | null) =>
+    saveAndReload(() => setTopSetApi(dayExerciseId, topRowId, topSetNo))
+
   return {
     state,
     reload,
@@ -167,6 +174,7 @@ export function useToday(onUnauthorized: () => void) {
     saveRow,
     writeToSheet,
     setStartDate,
+    setTopSet,
     actionError,
     dismissActionError: () => setActionError(null),
   }

@@ -28,6 +28,16 @@ export type DayExercise = {
   loggedText: string | null; // logged text from the sheet that wasn't numbers
   sets: WorkoutSet[];
   sheet: SheetState | null; // null: not from a sheet (or imported before rows were written back)
+  backdown: Backdown | null; // a row prescribed as a % off a top set ("2x6@-12%", #66); null otherwise
+};
+
+// A backdown row's % and its top set (#66). The weights are worked out on the phone (today/backdown.ts).
+export type Backdown = {
+  pctLow: number; // "-12-14%" → 12 and 14; "-12%" → 12 and 12
+  pctHigh: number;
+  topRowId: number | null; // an earlier row of the day; null: none chosen and none could be guessed
+  topSetNo: number | null; // one of its sets; null: its heaviest
+  guessed: boolean; // true until the athlete picks one
 };
 
 // Is this row in the coach's sheet (#56)? Every save writes it; this says whether that worked.

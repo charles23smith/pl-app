@@ -14,6 +14,7 @@ import {
   type TodayStatus,
   weekdayName,
 } from "../domain/calendar.js";
+import { backdownOf } from "../domain/backdown.js";
 import { dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
@@ -164,6 +165,8 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
       coachNote: dayExercises.coachNote,
       notes: dayExercises.notes,
       loggedText: dayExercises.loggedText,
+      topRowId: dayExercises.topRowId,
+      topSetNo: dayExercises.topSetNo,
       exercise: { id: exercises.id, name: exercises.name, category: exercises.category },
       set: setColumns,
       sheet: {
@@ -202,6 +205,8 @@ type Row = {
   coachNote: string | null;
   notes: string | null;
   loggedText: string | null;
+  topRowId: number | null;
+  topSetNo: number | null;
   exercise: { id: number; name: string; category: string };
   set: SetRow | null;
   // The row's cells in the coach's sheet as the app last knew them (#56); null if it isn't from a sheet.
@@ -229,6 +234,8 @@ function toDayResponse(rows: Row[]) {
     loggedText: string | null;
     sets: ReturnType<typeof toSetResponse>[];
     known: Row["sheet"];
+    topRowId: number | null;
+    topSetNo: number | null;
   }>();
 
   for (const row of rows) {
@@ -245,14 +252,21 @@ function toDayResponse(rows: Row[]) {
         loggedText: row.loggedText,
         sets: [],
         known: row.sheet,
+        topRowId: row.topRowId,
+        topSetNo: row.topSetNo,
       };
       exercisesById.set(row.dayExerciseId, entry);
     }
     if (row.set) entry.sets.push(toSetResponse(row.set));
   }
 
-  const exercises = [...exercisesById.values()].map(({ known, ...exercise }) => ({
+  // The day's rows as the backdown rules see them (#66): a row's prescription is its sets'.
+  const dayRows = [...exercisesById.values()].map((e) => ({ id: e.dayExerciseId, position: e.position, name: e.name, category: e.category, prescription: e.sets[0]?.prescription ?? null }));
+
+  const exercises = [...exercisesById.values()].map(({ known, topRowId, topSetNo, ...exercise }) => ({
     ...exercise,
+    // A %-backdown row's top set and its %, or null (#66).
+    backdown: backdownOf(dayRows, { ...dayRows.find((r) => r.id === exercise.dayExerciseId)!, topRowId, topSetNo }),
     // Is the coach's sheet behind this row? From what the app last wrote, without asking Google (#56).
     sheet: known && {
       pending: isPending(
