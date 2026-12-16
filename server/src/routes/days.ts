@@ -2,7 +2,18 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
 import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
-import { blockLayout, blockPlace, type CalendarDay, dateOf, defaultStartDate, type IsoDate, weekdayName } from "../domain/calendar.js";
+import {
+  blockLayout,
+  blockPlace,
+  type CalendarDay,
+  calendarToday,
+  dateOf,
+  defaultStartDate,
+  type IsoDate,
+  missedThisWeek,
+  type TodayStatus,
+  weekdayName,
+} from "../domain/calendar.js";
 import { dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
@@ -15,8 +26,14 @@ export const daysRouter = Router();
 
 // Every day response also carries previousDayId / nextDayId (null at either end of the program) and
 // todayId (the day /today would open; null once every set is done), so the client can step through days.
-// Rest days (#65) are days too: `rest: true`, `day: null`, no exercises. They're stepped through, but
-// /today never opens on one.
+// Rest days (#65) are days too: `rest: true`, `day: null`, no exercises.
+//
+// Which day is today (#72): with a start date and ?today=, the day dated today, rest days included, whatever
+// is logged before it (see calendarToday). `todayStatus` says how it was picked: "date", "before" (the block
+// hasn't started: Week 1 · Day 1), "finished" (past the last day), "gap" (nothing in the sheet today: the next
+// day), "undated" (today's days can't be dated: the first unfinished day) or "progress" (no start date: the
+// first unfinished day, never a rest day, as before #72). `missed` lists the training sessions earlier this
+// week that aren't fully logged: [{ id, date }].
 //
 // Dates (#73): each day has `date` ("2026-12-15", null without a start date or for a day that can't be dated),
 // `place` ({ week, day } counted from the start date, which is Week 1 · Day 1, in 7-day weeks; null without a
@@ -27,13 +44,13 @@ export const daysRouter = Router();
 
 // GET /days/today
 //   200 → today's day with its exercises and sets
-//   204 → the user has a program, but every set is done
+//   204 → the user has a program, but every set is done (only when Today goes by progress, not dates)
 //   404 → the user has no program yet
 daysRouter.get("/today", async (req, res) => {
   const { today } = todayQuery.parse(req.query);
   const program = await currentProgram(currentUser(req).id);
   const summaries = await daySummaries(program.id);
-  const todayId = pickToday(summaries);
+  const { id: todayId } = whichToday(summaries, program, today);
   if (todayId === null) {
     res.status(204).end();
     return;
@@ -84,6 +101,13 @@ async function currentProgram(userId: number): Promise<Program> {
   return program;
 }
 
+// Today's day: by date when the block has a start date and the phone sent its date, else by progress.
+function whichToday(summaries: CalendarDay[], program: Program, today?: IsoDate): { id: number | null; status: TodayStatus | "progress" } {
+  const byDate = today ? calendarToday(summaries, blockLayout(summaries), program.startsOn, today) : null;
+  if (byDate === null) return { id: pickToday(summaries), status: "progress" };
+  return byDate.id === null ? { id: pickToday(summaries), status: byDate.status } : byDate;
+}
+
 // One row per day of the program with how many sets it has and how many are unfinished.
 export function daySummaries(programId: number): Promise<CalendarDay[]> {
   return db
@@ -109,9 +133,12 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
   if (!neighbours) throw new HttpError(404, "Day not found"); // a training day with no sets: nothing to show
   const layout = blockLayout(summaries);
   const date = dateOf(layout, program.startsOn, dayId);
+  const picked = whichToday(summaries, program, today);
   const where = {
     ...neighbours,
-    todayId: pickToday(summaries),
+    todayId: picked.id,
+    todayStatus: picked.status,
+    missed: today ? missedThisWeek(summaries, layout, program.startsOn, today) : [],
     date,
     place: blockPlace(program.startsOn, date),
     dayOfWeek: summaries.find((d) => d.id === dayId)!.position,

@@ -331,6 +331,21 @@
   color: var(--text-muted);
 }
 
+/* ---- Today by the calendar (#72) ---- */
+
+.today-calendar,
+.today-missed {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.today-calendar {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .today-note,
 .exercise-card__coach-note {
   margin: var(--space-1) 0 var(--space-2);
