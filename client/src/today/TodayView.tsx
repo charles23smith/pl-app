@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type MouseEvent, type ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
 import { formatDate } from '../dates'
 import { backdownView } from './backdown'
@@ -224,6 +224,9 @@ function DayArrow({ label, symbol, dayId, onShowDay }: { label: string; symbol: 
 }
 
 // One card = one row of the coach's sheet (#55): the prescription as written, and one tap target to log it.
+// Tapping anywhere on the card logs it too (#78). The row stays the card's only button for keyboards and
+// screen readers; the card's click is a bigger target for fingers. Not an overlay over the card, so its
+// text can still be selected.
 function ExerciseCard({
   exercise,
   dayRows,
@@ -237,8 +240,15 @@ function ExerciseCard({
   onChangeTopSet: (dayExerciseId: number) => void
   onWriteToSheet: (dayExerciseId: number) => void
 }) {
+  const openFromCard = (e: MouseEvent<HTMLElement>) => {
+    // A button in the card ("Change top set", "Write to sheet", the row itself) does its own thing
+    if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea')) return
+    if (window.getSelection()?.toString()) return // the tap ended a text selection
+    onSelectRow(exercise.dayExerciseId)
+  }
+
   return (
-    <section className="exercise-card" aria-labelledby={`exercise-${exercise.dayExerciseId}`}>
+    <section className="exercise-card" aria-labelledby={`exercise-${exercise.dayExerciseId}`} onClick={openFromCard}>
       <div className="exercise-card__header">
         <h2 id={`exercise-${exercise.dayExerciseId}`}>{exercise.name}</h2>
         <span className={`chip chip--${exercise.category}`}>{exercise.category}</span>

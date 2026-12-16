@@ -69,6 +69,13 @@
   padding: var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface);
+  cursor: pointer; /* the whole card logs the row (#78); also makes iOS Safari send taps on it */
+  -webkit-tap-highlight-color: transparent; /* the pressed style below is the feedback */
+}
+
+/* Pressed anywhere but on one of its buttons (those show their own) */
+.exercise-card:active:not(:has(button:active)) {
+  background: color-mix(in srgb, var(--surface) 70%, var(--surface-raised));
 }
 
 .exercise-card__header {
