@@ -119,7 +119,14 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
             Choose spreadsheet
           </button>
           <p className="import__privacy">
-            pl-app can only open the spreadsheets you choose here. <a href={PRIVACY_URL}>Privacy</a>
+            pl-app only opens the spreadsheets you{' '}
+            {/* The last word travels with the link, so on a narrow phone "Privacy" never sits alone (#88) */}
+            <span className="import__keep">
+              pick ·{' '}
+              <a className="text-link" href={PRIVACY_URL}>
+                Privacy
+              </a>
+            </span>
           </p>
         </>
       )}

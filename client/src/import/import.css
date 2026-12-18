@@ -258,14 +258,15 @@
 }
 
 /* What the app can see (#81) */
+/* One muted line, "Privacy" at its end (#88) */
 .import__privacy {
   margin: var(--space-4) 0 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
-.import__privacy a {
-  color: var(--accent);
+.import__keep {
+  white-space: nowrap;
 }
 
 /* The template link inside an error: readable text, not the error's red */

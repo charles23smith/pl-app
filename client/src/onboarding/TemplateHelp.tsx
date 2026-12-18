@@ -13,7 +13,7 @@ export function TemplateHelp({ lead }: { lead: string }) {
       <p>
         {lead}{' '}
         {/* A new tab: Google's copy page, then the user's own sheet, open outside the app. */}
-        <a href={TEMPLATE_URL} target="_blank" rel="noopener noreferrer">
+        <a className="text-link" href={TEMPLATE_URL} target="_blank" rel="noopener noreferrer">
           Make a copy of the template
         </a>
       </p>

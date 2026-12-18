@@ -97,16 +97,64 @@
   text-align: left;
 }
 
-.template-help a {
-  color: var(--accent);
+.template-help p {
+  margin: 0;
 }
 
+/* "How to fill it in" with a chevron that turns when open (#88), instead of the browser's triangle */
 .template-help summary {
   min-height: var(--tap);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   color: var(--accent);
+  font-weight: 600;
+  list-style: none;
   cursor: pointer;
+}
+
+.template-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.template-help summary::after {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-0.15em) rotate(45deg); /* pointing down */
+  transition: transform 0.15s ease-out;
+}
+
+.template-help details[open] > summary::after {
+  transform: translateY(0.1em) rotate(-135deg); /* pointing up */
+}
+
+.template-help summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .template-help summary::after {
+    transition: none;
+  }
+}
+
+/* Today with no program (#88): centered like the rest of the empty state; the tips stay left-aligned,
+   since a centered list is hard to read */
+.today-status .template-help {
+  text-align: center;
+}
+
+.today-status .template-help summary {
+  justify-content: center;
+}
+
+.today-status .template-help ul {
+  text-align: left;
 }
 
 .template-help ul {

@@ -122,12 +122,19 @@
   text-align: center;
 }
 
+/* Privacy (#88): a small muted footer link, alone on its line, so it keeps a full tap height */
 .login__privacy {
+  display: flex;
+  justify-content: center;
   margin-top: var(--space-4);
   font-size: var(--text-sm);
-  text-align: center;
 }
 
-.login__privacy a {
-  color: var(--accent);
+.login__privacy .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font-weight: 400;
 }
