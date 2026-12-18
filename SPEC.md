@@ -30,9 +30,9 @@ React (Vite) ──/api──▶ Express ──Drizzle──▶ PostgreSQL
 |---|---|
 | Client | `client/`: React + Vite, mobile-first. The Vite dev server forwards `/api` to Express, so client and server share one origin. |
 | PWA | `vite-plugin-pwa` generates the web app manifest (`display: standalone`, name, icons at 192 and 512 px, theme colour) and a service worker that caches the app shell only, never API responses. iOS also gets an `apple-touch-icon` and its status-bar meta tag. |
-| Hosting | Installing a PWA requires HTTPS (localhost is exempt), so testing on a real phone needs a deployed HTTPS URL or an HTTPS tunnel. The client and the API are served from one site. |
+| Hosting | Installing a PWA requires HTTPS (localhost is exempt), so a real phone needs a deployed HTTPS URL or an HTTPS tunnel. The client and the API are served from one site: in dev Vite serves the app and forwards `/api`; in production (#80) Express serves the built client and mounts the API under `/api`, on Render (`docs/deploy.md`). |
 | Server | `server/`: Node + Express. Zod validates every request; one error middleware formats all errors. |
-| Database | PostgreSQL (local in dev, Neon later) with Drizzle ORM and drizzle-kit migrations. |
+| Database | PostgreSQL (local in Docker for dev, Neon in production) with Drizzle ORM. drizzle-kit generates migrations; `npm run migrate` applies them on every deploy. |
 | Auth | Server-side sessions and bcrypt (cost 12). The token is kept in an httpOnly cookie `sid` (`sameSite=lax`, `secure` in production) and stored in the database as a SHA-256 hash. |
 | Google | Sign in with Google (OAuth 2.0 authorization code flow + PKCE, run on the server). Scopes: `openid email profile drive.file` (only files the user picks). The refresh token is stored AES-256-GCM-encrypted on the server and never sent to the client; after sign-in the app uses its own `sid` session, so an expired Google token never logs the user out. |
 | Tests | Vitest + Supertest. |

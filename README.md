@@ -52,6 +52,17 @@ tailscale serve status                    # prints the https://….ts.net addres
 
 Then, in Safari, Share → **Add to Home Screen**.
 
+## Deploy
+
+One public HTTPS address for the app, the API and Google sign-in, on Render with a Neon database:
+[docs/deploy.md](docs/deploy.md).
+
+```sh
+npm run build                             # client to client/dist, server to server/dist
+npm run migrate                           # apply new migrations (production runs this on every deploy)
+npm start                                 # with NODE_ENV=production: the app and /api from one server
+```
+
 ## Tests
 
 ```sh

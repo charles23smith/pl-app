@@ -5,8 +5,14 @@
     "client",
     "server"
   ],
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "concurrently --names server,client --prefix-colors blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client && npm run build -w server",
+    "start": "npm start -w server",
+    "migrate": "npm run migrate -w server",
     "seed": "npm run seed -w server",
     "test": "npm test -w server -w client"
   },
