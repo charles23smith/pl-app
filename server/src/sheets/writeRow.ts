@@ -4,7 +4,7 @@ import { db } from "../db/index.js";
 import { dayExercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
 import { HttpError } from "../errors.js";
 import { googleAccessToken } from "./googleAccess.js";
-import { type Column, desiredTexts, isPending, planRowWrite, type RowKnown } from "./rowSync.js";
+import { type Column, columnsOf, desiredTexts, isPending, planRowWrite, type RowKnown, type SetSeparator } from "./rowSync.js";
 import { cellRange, type SheetsApi } from "./sheetsApi.js";
 
 // Writes one logged row back to the coach's sheet (#56): called after every save of the row, and by
@@ -25,7 +25,7 @@ const LABEL: Record<Column, string> = { weight: "Weight", rpe: "RPE", notes: "No
 export async function writeRowToSheet(deps: SheetDeps, userId: number, dayExerciseId: number): Promise<SheetStatus> {
   // Which sheet the row's block came from, checking the row is this user's.
   const [link] = await db
-    .select({ spreadsheetId: programs.spreadsheetId, tabId: programs.sheetTabId, notes: dayExercises.notes })
+    .select({ spreadsheetId: programs.spreadsheetId, tabId: programs.sheetTabId, separator: programs.setSeparator, notes: dayExercises.notes })
     .from(dayExercises)
     .innerJoin(programDays, eq(programDays.id, dayExercises.dayId))
     .innerJoin(programs, eq(programs.id, programDays.programId))
@@ -46,16 +46,19 @@ export async function writeRowToSheet(deps: SheetDeps, userId: number, dayExerci
       .where(eq(sets.dayExerciseId, dayExerciseId))
       .orderBy(asc(sets.setNo));
     const rowSets = logged.map(({ completedAt, ...s }) => ({ ...s, completed: completedAt !== null }));
-    const desired = desiredTexts(rowSets, current.notes);
+    const desired = desiredTexts(rowSets, current.notes, link.separator as SetSeparator);
     const known: RowKnown = {
       nameText: row.nameText,
       prescribedText: row.prescribedText,
+      loadText: row.loadText,
       weight: { text: row.weightText, written: row.weightWritten },
       rpe: { text: row.rpeText, written: row.rpeWritten },
-      notes: { text: row.notesText, written: row.notesWritten },
+      notes: { text: row.notesText ?? "", written: row.notesWritten },
     };
-    const notWritten = (message: string) => ({ pending: isPending(known, desired, rowSets.length), message });
-    if (!isPending(known, desired, rowSets.length)) return { pending: false, message: null }; // nothing new to write
+    // A tab without a Notes column (#64): the row's notes stay in the app, and aren't owed to the sheet
+    const columns = columnsOf(row.notesCell !== null);
+    const notWritten = (message: string) => ({ pending: isPending(known, desired, rowSets.length, columns), message });
+    if (!isPending(known, desired, rowSets.length, columns)) return { pending: false, message: null }; // nothing new to write
 
     if (!deps.google) return notWritten("Not written to the sheet: Google isn't set up on this server.");
 
@@ -72,19 +75,23 @@ export async function writeRowToSheet(deps: SheetDeps, userId: number, dayExerci
       if (!tab) return notWritten("Not written to the sheet: the tab this block came from is gone.");
       const range = (cell: string) => cellRange(tab.title, cell); // by the tab's current name: renaming it is fine
 
-      const [name, prescribed, weight, rpe, notes] = await deps.sheets.getCells(token, spreadsheetId, [
+      // Only the cells the row has: no Notes cell, or no Weight in KG cell, means one fewer to read
+      const optional = [row.notesCell, row.loadCell].filter((c): c is string => c !== null);
+      const [name, prescribed, weight, rpe, ...rest] = await deps.sheets.getCells(token, spreadsheetId, [
         range(row.nameCell),
         range(row.prescribedCell),
         range(row.weightCell),
         range(row.rpeCell),
-        range(row.notesCell),
+        ...optional.map(range),
       ]);
-      const plan = planRowWrite(known, desired, { name, prescribed, weight, rpe, notes }, rowSets.length);
+      const notes = row.notesCell === null ? "" : rest[0];
+      const load = row.loadCell === null ? null : rest[row.notesCell === null ? 0 : 1];
+      const plan = planRowWrite(known, desired, { name, prescribed, load, weight, rpe, notes }, rowSets.length, columns);
       if (plan.kind === "moved") {
         return notWritten("Not written to the sheet: this row moved in the sheet. Import the block again.");
       }
 
-      const cellOf: Record<Column, string> = { weight: row.weightCell, rpe: row.rpeCell, notes: row.notesCell };
+      const cellOf: Record<Column, string> = { weight: row.weightCell, rpe: row.rpeCell, notes: row.notesCell ?? "" }; // notes: only with a cell
       await deps.sheets.writeCells(
         token,
         spreadsheetId,
@@ -97,14 +104,14 @@ export async function writeRowToSheet(deps: SheetDeps, userId: number, dayExerci
           weightWritten: plan.known.weight.written,
           rpeText: plan.known.rpe.text,
           rpeWritten: plan.known.rpe.written,
-          notesText: plan.known.notes.text,
+          notesText: row.notesCell === null ? null : plan.known.notes.text,
           notesWritten: plan.known.notes.written,
         })
         .where(eq(sheetRows.dayExerciseId, dayExerciseId));
 
       const skipped = plan.skipped.map((c) => LABEL[c]);
       return {
-        pending: isPending(plan.known, desired, rowSets.length),
+        pending: isPending(plan.known, desired, rowSets.length, columns),
         message:
           skipped.length === 0
             ? null

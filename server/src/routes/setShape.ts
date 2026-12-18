@@ -12,6 +12,7 @@ export const setColumns = {
   targetRpe: sets.targetRpe,
   targetRpeMax: sets.targetRpeMax,
   targetPct: sets.targetPct,
+  targetWeight: sets.targetWeight, // the coach's kg (#64): the logging sheet starts at it
   weight: sets.weight,
   weightText: sets.weightText, // an accessory's weight as text (#84); weight is null then
   reps: sets.reps,
@@ -30,6 +31,7 @@ export type SetRow = Pick<
   | "targetRpe"
   | "targetRpeMax"
   | "targetPct"
+  | "targetWeight"
   | "weight"
   | "weightText"
   | "reps"

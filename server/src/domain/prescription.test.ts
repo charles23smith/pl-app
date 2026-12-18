@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backdownPct, loggedRpeRange, parseLoggedRpe, parseLoggedWeights, parsePrescription } from "./prescription.js";
+import { backdownPct, loggedRpeRange, parseLoad, parseLoggedRpe, parseLoggedWeights, parsePrescription, parseSetsReps } from "./prescription.js";
 
 // Every prescription form in the coach's real sheet (#44).
 describe("parsePrescription", () => {
@@ -140,5 +140,41 @@ describe("backdownPct (#66)", () => {
 
   it("nothing without a prescription", () => {
     expect(backdownPct(null)).toBeNull();
+  });
+});
+
+describe("parseSetsReps: a stacked tab's Sets x Reps cell (#64)", () => {
+  const reps = (text: string) => parseSetsReps(text)?.map((s) => (s.repsMin === null ? "max" : s.repsMin === s.repsMax ? s.repsMin : `${s.repsMin}-${s.repsMax}`));
+  it("one target per set", () => {
+    expect(reps("3x6")).toEqual([6, 6, 6]);
+    expect(reps("1x10-12")).toEqual(["10-12"]);
+    expect(reps("2 X 8")).toEqual([8, 8]);
+    expect(reps("2x12 each arm")).toEqual([12, 12]);
+  });
+  it('parts joined by "," or "+", and AMRAP', () => {
+    expect(reps("3x15, 1XAMRAP")).toEqual([15, 15, 15, "max"]);
+    expect(reps("1x5 + 2x3")).toEqual([5, 3, 3]);
+  });
+  it("null when it isn't sets×reps", () => {
+    for (const text of ["", "three sets", "3x", "0x5", "3x0", "3x12-10", "21x5", "3x5@8"]) expect(parseSetsReps(text), text).toBeNull();
+  });
+});
+
+describe("parseLoad: a stacked tab's Weight in KG cell (#64)", () => {
+  it("an RPE, as written", () => {
+    expect(parseLoad("RPE 6")).toEqual({ rpeMin: 6, rpeMax: 6, weight: null });
+    expect(parseLoad("RPE 4-5")).toEqual({ rpeMin: 4, rpeMax: 5, weight: null });
+    expect(parseLoad(".RPE 7")).toMatchObject({ rpeMin: 7 });
+    expect(parseLoad("Buildup to RPE 8")).toMatchObject({ rpeMin: 8 });
+  });
+  it("a weight in kg", () => {
+    expect(parseLoad("110kg")).toEqual({ rpeMin: null, rpeMax: null, weight: 110 });
+    expect(parseLoad("107.5kg Week 3 loads")).toMatchObject({ weight: 107.5 });
+    expect(parseLoad("115")).toMatchObject({ weight: 115 });
+  });
+  it("nothing from pounds or other text", () => {
+    expect(parseLoad("10lbs DB")).toEqual({ rpeMin: null, rpeMax: null, weight: null });
+    expect(parseLoad("light")).toEqual({ rpeMin: null, rpeMax: null, weight: null });
+    expect(parseLoad("")).toEqual({ rpeMin: null, rpeMax: null, weight: null });
   });
 });

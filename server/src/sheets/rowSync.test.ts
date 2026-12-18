@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desiredTexts, isPending, type LoggedSet, planRowWrite, type RowKnown, sameCell, type SheetNow } from "./rowSync.js";
+import { columnsOf, desiredTexts, isPending, type LoggedSet, planRowWrite, type RowKnown, sameCell, type SheetNow } from "./rowSync.js";
 
 const done = (weight: number | null, rpe: number | null = null): LoggedSet => ({ weight, rpe, completed: true });
 const notDone = (weight: number | null = null): LoggedSet => ({ weight, rpe: null, completed: false });
@@ -8,12 +8,13 @@ const notDone = (weight: number | null = null): LoggedSet => ({ weight, rpe: nul
 const imported = (over: Partial<RowKnown> = {}): RowKnown => ({
   nameText: "Comp Bench",
   prescribedText: "3x5@8",
+  loadText: null,
   weight: { text: "", written: false },
   rpe: { text: "", written: false },
   notes: { text: "", written: false },
   ...over,
 });
-const sheet = (over: Partial<SheetNow> = {}): SheetNow => ({ name: "Comp Bench", prescribed: "3x5@8", weight: "", rpe: "", notes: "", ...over });
+const sheet = (over: Partial<SheetNow> = {}): SheetNow => ({ name: "Comp Bench", prescribed: "3x5@8", load: null, weight: "", rpe: "", notes: "", ...over });
 
 describe("desiredTexts: the row in the sheet's style", () => {
   it('an RPE range as logged: "7-8", not 8 (#63)', () => {
@@ -172,5 +173,28 @@ describe("isPending: is the sheet behind the app?", () => {
   it("no, when the sheet says the same thing another way", () => {
     const fromImport = { ...synced, weight: { text: "130 all sets", written: false } };
     expect(isPending(fromImport, { weight: "130", rpe: "8", notes: "" }, 3)).toBe(false);
+  });
+});
+
+describe("a stacked tab (#64)", () => {
+  it('separates sets with ", ", as its instructions ask', () => {
+    expect(desiredTexts([done(110, 6), done(112.5, 7), done(112.5, 7)], null, ", ")).toMatchObject({ weight: "110, 112.5, 112.5", rpe: "6, 7, 7" });
+    expect(desiredTexts([done(110, 6), done(110, 6)], null, ", ")).toMatchObject({ weight: "110", rpe: "6" });
+  });
+
+  it("checks the Weight in KG cell too: changed means the coach moved rows", () => {
+    const known = imported({ prescribedText: "3x6", loadText: "110kg" });
+    const want = desiredTexts([done(110, 6)], null, ", ");
+    expect(planRowWrite(known, want, sheet({ prescribed: "3x6", load: "110kg" }), 1).kind).toBe("write");
+    expect(planRowWrite(known, want, sheet({ prescribed: "3x6", load: "RPE 7" }), 1).kind).toBe("moved");
+  });
+
+  it("without a Notes column, notes aren't written or owed", () => {
+    const want = desiredTexts([done(110, 6)], "felt quick", ", ");
+    const plan = planRowWrite(imported(), want, sheet(), 1, columnsOf(false));
+    expect(plan.kind === "write" && plan.writes.map((w) => w.column)).toEqual(["weight", "rpe"]);
+    const after = imported({ weight: { text: "110", written: true }, rpe: { text: "6", written: true } });
+    expect(isPending(after, want, 1, columnsOf(false))).toBe(false);
+    expect(isPending(after, want, 1)).toBe(true);
   });
 });

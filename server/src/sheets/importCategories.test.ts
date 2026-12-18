@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveCategories } from "./importCategories.js";
 import type { ProgramPreview, PreviewExercise } from "./preview.js";
 
-const preview = (exercises: PreviewExercise[]) => ({ weeks: [], skipped: [], problems: [], exercises }) as ProgramPreview;
+const preview = (exercises: PreviewExercise[]) => ({ layout: "side-by-side", weeks: [], skipped: [], problems: [], exercises }) as ProgramPreview;
 const guessed = (name: string, category: PreviewExercise["category"], matched: string | null): PreviewExercise => ({ name, category, matched, saved: false });
 
 const p = preview([
