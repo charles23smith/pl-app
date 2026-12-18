@@ -16,6 +16,7 @@
 
 .set-sheet::backdrop {
   background: rgba(2, 6, 23, 0.6);
+  opacity: var(--sheet-backdrop, 1); /* fades while the sheet is swiped down (#100) */
 }
 
 .set-sheet[open] {
@@ -40,10 +41,22 @@
   padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); /* clear the home indicator */
 }
 
+/* The bar to swipe the sheet down by (#100). Padded, so there's more than 4px to put a finger on; the
+   negative margins keep the bar where it was. */
 .set-sheet__grabber {
+  box-sizing: content-box;
   width: var(--space-7);
   height: var(--space-1);
-  margin: 0 auto var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  margin: calc(-1 * var(--space-2)) auto calc(var(--space-3) - var(--space-2));
+  cursor: grab;
+  touch-action: none; /* the drag is the sheet's, never a scroll */
+}
+
+.set-sheet__grabber::before {
+  content: '';
+  display: block;
+  height: 100%;
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
 }
