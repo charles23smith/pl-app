@@ -59,6 +59,7 @@ database is wiped).
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the OAuth client (step 3 adds this address to it) |
    | `TOKEN_ENCRYPTION_KEY` | a **new** key, never the dev one: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
    | `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` | as in dev |
+   | `VITE_TEMPLATE_SHEET_URL` | optional: the template sheet's link (step 4). Read when the app is **built**, so a change needs a redeploy |
 
    Don't set `PORT` (Render sets it) or `HOST` (production listens on every interface by default).
    If any of these is missing, the server doesn't start, and the log names every missing one.
@@ -89,12 +90,39 @@ In https://console.cloud.google.com, in the project the app already uses:
    scopes, so publishing shouldn't need a Google review. Don't upload a logo on the branding page:
    that can trigger brand verification.
 
-## 4. Check it
+## 4. The template sheet
+
+New users without a program get a link to copy a template, a made-up block in the layout the importer
+reads (#81). The template lives in the repo as [template-program.csv](template-program.csv), and a
+test checks that it imports with nothing to fix.
+
+1. In Google Sheets: **File → Import → Upload** `docs/template-program.csv`, "Replace spreadsheet".
+   Name it e.g. "pl-app template", and the tab "Block 1".
+2. **Share → General access → Anyone with the link → Viewer.**
+3. Copy the link and set it as `VITE_TEMPLATE_SHEET_URL` on Render. Any link to the sheet works: the
+   app turns it into Google's "Make a copy" link, so each person fills in their own copy.
+
+Until it's set, the app doesn't mention a template. To see it in dev, put the same line in
+`client/.env.local`.
+
+## 5. Check it
 
 - [ ] `https://pl-app.onrender.com/api/health` → `{"status":"ok"}`
 - [ ] Sign in with Google, import a sheet through the Picker, log a row, and see it in the sheet.
 - [ ] Android Chrome offers to install it; on iPhone, Safari → Share → Add to Home Screen. It opens
       full screen.
+
+## Deleting someone's data
+
+Everyone's data hangs off their row in `users`, and every table is set to delete along with it. In
+Neon's **SQL Editor**:
+
+```sql
+delete from users where email = 'their@email.com';
+```
+
+That removes their account, sessions, programs, logs and Google access. Their spreadsheets are theirs,
+in their Google Drive, and aren't touched.
 
 ## Try the production build on this computer
 

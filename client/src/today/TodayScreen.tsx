@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { localToday } from '../dates'
+import { InstallHint } from '../onboarding/InstallHint'
 import { findExercise } from './daySets'
 import { RowSheet } from './RowSheet'
 import { TodayView } from './TodayView'
@@ -22,6 +23,7 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
 
   return (
     <>
+      <InstallHint />
       <TodayView
         state={state}
         onRetry={reload}

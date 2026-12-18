@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent, type ReactNode } from 'react'
 import type { Day, DayExercise } from '../api/types'
 import { formatDate } from '../dates'
+import { TemplateHelp } from '../onboarding/TemplateHelp'
 import { backdownView } from './backdown'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
 import { LiftLayout } from './LiftLayout'
@@ -45,9 +46,12 @@ export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
           title="No program yet"
           body="Import your program from Google Sheets to get started."
           action={
-            <button type="button" className="button" onClick={onImport}>
-              Import program
-            </button>
+            <>
+              <button type="button" className="button" onClick={onImport}>
+                Import program
+              </button>
+              <TemplateHelp lead="No program in a sheet yet?" />
+            </>
           }
         />
       )

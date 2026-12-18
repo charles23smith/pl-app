@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { ApiError } from '../api/client'
 import { login, register, type User } from './authApi'
+import { PRIVACY_URL } from '../onboarding/onboarding'
 import { GOOGLE_SIGN_IN_URL } from './googleSignIn'
 import './login.css'
 
@@ -53,6 +54,7 @@ export function LoginScreen({ onLoggedIn, notice }: { onLoggedIn: (user: User) =
         <GoogleLogo />
         Continue with Google
       </a>
+      <p className="login__why">To import your program from Google Sheets and write your results back.</p>
       <p className="login__divider">
         <span>or</span>
       </p>
@@ -106,6 +108,9 @@ export function LoginScreen({ onLoggedIn, notice }: { onLoggedIn: (user: User) =
         <button type="button" className="link-button" onClick={switchMode} disabled={submitting}>
           {copy.switchTo}
         </button>
+      </p>
+      <p className="login__privacy">
+        <a href={PRIVACY_URL}>What pl-app stores, and what it can see in your Google account</a>
       </p>
     </main>
   )
