@@ -1,4 +1,4 @@
-import { type ColorSettings, DEFAULT_SETTINGS, readSettings, THEME_VARIABLES, variablesFor } from './palettes'
+import { colorsFor, type ColorSettings, DEFAULT_SETTINGS, readSettings, THEME_VARIABLES, variablesFor } from './palettes'
 
 // Applying and remembering the color settings (#79). Saved on this device only (localStorage, like the
 // Checklist / By lift choice): no account needed, and nothing to send to the server.
@@ -30,4 +30,6 @@ export function applyColorSettings(settings: ColorSettings): void {
   const variables = variablesFor(settings)
   if (variables) for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value)
   root.dataset.palette = settings.palette
+  // The phone's status bar and browser bar take the page's background, not index.html's fixed navy (#102)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colorsFor(settings).bg)
 }

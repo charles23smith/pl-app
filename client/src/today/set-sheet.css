@@ -14,8 +14,10 @@
   overscroll-behavior: contain; /* scrolling the sheet doesn't scroll the page behind it */
 }
 
+/* Black, so the page behind only gets darker and keeps its color in every palette (#102); a tint would
+   turn a black background blue. */
 .set-sheet::backdrop {
-  background: rgba(2, 6, 23, 0.6);
+  background: rgba(0, 0, 0, 0.6);
   opacity: var(--sheet-backdrop, 1); /* fades while the sheet is swiped down (#100) */
 }
 

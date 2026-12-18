@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import indexHtml from '../../index.html?raw'
 import indexCss from '../index.css?raw'
 import {
   type Colors,
   contrast,
+  colorsFor,
   contrastWarnings,
   cssVariables,
   DEFAULT_COLORS,
@@ -42,6 +44,15 @@ const palette = (id: string) => PALETTES.find((p) => p.id === id)!.colors
 const CLEARLY_DIFFERENT = 40 // ΔE: well past "noticeably different" (about 10)
 
 describe('the palettes (#79)', () => {
+  it("index.html's theme-color is Default's background, so the bars match before the settings load (#102)", () => {
+    expect(/<meta name="theme-color" content="(#[0-9a-f]{6})"/i.exec(indexHtml)?.[1]).toBe(DEFAULT_COLORS.bg)
+  })
+
+  it('every palette has a background for theme-color, a custom one too (#102)', () => {
+    for (const p of PALETTES) expect(colorsFor({ palette: p.id, custom: null }).bg).toMatch(/^#[0-9a-f]{6}$/i)
+    expect(colorsFor({ palette: 'custom', custom: { ...DEFAULT_COLORS, bg: '#101010' } }).bg).toBe('#101010')
+  })
+
   it('Default is exactly the colors in index.css', () => {
     const cssVar = (name: string) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(indexCss)?.[1]?.toLowerCase()
     expect({
