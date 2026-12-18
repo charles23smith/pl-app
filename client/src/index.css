@@ -1,17 +1,28 @@
 /* Design tokens: every colour, size and gap in the app comes from here, so spacing stays consistent
-   and a change (e.g. a lighter theme) happens in one place. */
+   and a change (e.g. a lighter theme) happens in one place. The colours are the Default palette: the
+   color settings (#79) override them on <html> (settings/palettes.ts). */
 :root {
   /* Colours (dark theme) */
   --bg: #0f172a; /* matches the manifest theme, so there's no white flash on launch */
   --surface: #1e293b;
   --surface-raised: #334155;
+  --border: var(--surface-raised); /* lines and outlines: the same gray here, brighter in high contrast */
   --text: #e2e8f0;
   --text-muted: #94a3b8;
   --accent: #f59e0b;
   --done: #22c55e;
   --done-bg: rgba(34, 197, 94, 0.12);
+  /* Text on a filled button or done circle. The palettes (settings/palettes.ts, #79) set these to
+     whatever reads best on their own colors. */
+  --on-accent: var(--bg);
+  --on-done: var(--bg);
   --danger: #fca5a5;
   --danger-bg: rgba(239, 68, 68, 0.15);
+  /* The label on each exercise card (#79: each can have its own color) */
+  --lift-squat: var(--accent);
+  --lift-bench: var(--accent);
+  --lift-deadlift: var(--accent);
+  --lift-accessory: var(--text-muted);
 
   /* Spacing: one 4px-based scale for every margin, padding and gap */
   --space-1: 0.25rem; /* 4px */
@@ -75,7 +86,7 @@ a {
   border: none;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: var(--bg);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

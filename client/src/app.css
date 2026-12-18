@@ -20,6 +20,13 @@
   flex: none;
 }
 
+/* The gear (#79): an icon button, still a full 44px tap target */
+.app-bar__settings {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+
 .app-bar .link-button:last-child {
   margin-right: calc(-1 * var(--space-2)); /* line the text up with the cards' right edge */
 }
