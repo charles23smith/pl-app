@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ApiError } from '../api/client'
 import type { Category } from '../api/types'
 import { GOOGLE_SIGN_IN_URL } from '../auth/googleSignIn'
+import { PRIVACY_URL } from '../onboarding/onboarding'
+import { TemplateHelp } from '../onboarding/TemplateHelp'
 import { pickSpreadsheet } from './googlePicker'
 import {
   getPickerConfig,
@@ -22,7 +24,8 @@ type ImportState =
   | { status: 'busy'; message: string }
   | ({ status: 'chosen' } & Chosen)
   | ({ status: 'preview'; preview: ProgramPreview; categories: Record<string, Category | null>; startsOn: string } & Chosen)
-  | { status: 'error'; message: string; needsGoogle: boolean; retry: () => void; back: Chosen | null }
+  // unreadable: the server couldn't read a program in the sheet (422), so the template is offered (#81)
+  | { status: 'error'; message: string; needsGoogle: boolean; unreadable: boolean; retry: () => void; back: Chosen | null }
 
 type Props = {
   onBack: () => void
@@ -40,6 +43,7 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       status: 'error',
       message: err instanceof Error && err.message ? err.message : 'Something went wrong. Try again.',
       needsGoogle: err instanceof ApiError && err.status === NEEDS_GOOGLE_STATUS,
+      unreadable: err instanceof ApiError && err.status === 422,
       retry,
       back,
     })
@@ -110,9 +114,14 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       </p>
 
       {state.status === 'idle' && (
-        <button type="button" className="button import__primary" onClick={chooseSpreadsheet}>
-          Choose spreadsheet
-        </button>
+        <>
+          <button type="button" className="button import__primary" onClick={chooseSpreadsheet}>
+            Choose spreadsheet
+          </button>
+          <p className="import__privacy">
+            pl-app can only open the spreadsheets you choose here. <a href={PRIVACY_URL}>Privacy</a>
+          </p>
+        </>
       )}
 
       {state.status === 'busy' && (
@@ -142,6 +151,7 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
               Choose another block
             </button>
           )}
+          {state.unreadable && <TemplateHelp lead="This layout isn't supported yet. Start from the template:" />}
         </div>
       )}
 

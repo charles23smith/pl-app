@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Privacy · pl-app</title>
+    <!-- A plain page (#81): readable before signing in, at an address of its own.
+         Styled inline with the app's colors, so it needs nothing from the app's build. -->
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        max-width: 430px;
+        margin: 0 auto;
+        padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+          calc(2rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+        overflow-wrap: break-word;
+      }
+      a {
+        color: #f59e0b;
+      }
+      .back {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        text-decoration: none;
+      }
+      h1 {
+        margin: 0.5rem 0 1rem;
+        font-size: 1.5rem;
+      }
+      h2 {
+        margin: 1.5rem 0 0.5rem;
+        font-size: 1.125rem;
+      }
+      p,
+      li {
+        color: #cbd5e1;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      li + li {
+        margin-top: 0.4rem;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- An installed app has no browser back button: this is the way back. -->
+    <a class="back" href="/">‹ Back to pl-app</a>
+    <main>
+      <h1>Privacy</h1>
+      <p>pl-app is a training log. Here is what it keeps, and what it can see in your Google account.</p>
+
+      <h2>What pl-app stores</h2>
+      <ul>
+        <li>Your email address.</li>
+        <li>If you made a password: only a scrambled form of it (a bcrypt hash), never the password itself.</li>
+        <li>
+          If you sign in with Google: Google's id for your account, and the permission to reach the spreadsheets you choose.
+          That permission is encrypted before it's saved.
+        </li>
+        <li>Your training: the programs you import, as written in the sheet, and the weights, RPE and notes you log.</li>
+      </ul>
+      <p>
+        The app runs on Render, and the database is hosted by Neon. There are no ads, no analytics and no tracking, and
+        nothing is sold or shared.
+      </p>
+
+      <h2>Cookies and this device</h2>
+      <ul>
+        <li>One cookie keeps you signed in. Another lasts 10 minutes while you sign in with Google.</li>
+        <li>This device remembers a few choices, like the Today layout and whether you hid the install tip.</li>
+      </ul>
+
+      <h2>Your Google account</h2>
+      <ul>
+        <li>
+          pl-app can only open the spreadsheets you choose in Google's file picker. It can't see the rest of your Google Drive, or
+          your email.
+        </li>
+        <li>
+          It reads the tab you import. When you log a row, it writes that row's Weight, RPE and Notes back to the sheet. It never
+          overwrites what someone else typed there.
+        </li>
+        <li>
+          You can take that permission back at any time: <a href="https://myaccount.google.com/permissions">Google Account →
+          Third-party connections</a> → pl-app. Your log stays in the app, but importing and writing to the sheet stop until you
+          sign in with Google again.
+        </li>
+      </ul>
+
+      <h2>Deleting your data</h2>
+      <p>
+        Ask the person who shared pl-app with you to delete your account. Everything above goes with it: your account, programs
+        and logs. Your Google spreadsheets are yours and stay as they are.
+      </p>
+    </main>
+  </body>
+</html>

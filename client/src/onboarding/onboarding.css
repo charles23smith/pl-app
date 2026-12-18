@@ -1,0 +1,64 @@
+/* ---- Onboarding (#81): the install hint and the template link ---- */
+
+/* Compact, so it doesn't push the day's first exercise off a small screen */
+.install-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+/* The iPhone tip and "Not now" share one row; with two buttons (Install app), they wrap below */
+.install-hint p {
+  flex: 1 1 10rem;
+  margin: 0;
+}
+
+.install-hint__share {
+  vertical-align: -0.15em;
+  color: var(--accent);
+}
+
+.install-hint__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.template-help {
+  margin-top: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.template-help a {
+  color: var(--accent);
+}
+
+.template-help summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.template-help ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.template-help li + li {
+  margin-top: var(--space-2);
+}
+
+.template-help code {
+  color: var(--text);
+}
