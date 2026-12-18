@@ -12,7 +12,8 @@ import { type Logged, loggedRpeRange, parseLoggedRpe, parseLoggedWeights } from 
 export type Column = "weight" | "rpe" | "notes";
 export const COLUMNS: Column[] = ["weight", "rpe", "notes"];
 
-export type LoggedSet = { weight: number | null; rpe: number | null; rpeMax?: number | null; completed: boolean };
+// weightText: an accessory's weight written as text (#84), written to the sheet exactly as typed.
+export type LoggedSet = { weight: number | null; weightText?: string | null; rpe: number | null; rpeMax?: number | null; completed: boolean };
 export type KnownCell = { text: string; written: boolean }; // what the app last knew the cell held; did it write it
 export type RowKnown = { nameText: string; prescribedText: string } & Record<Column, KnownCell>;
 export type RowTexts = Record<Column, string>;
@@ -26,17 +27,18 @@ const fmt = (n: number) => String(n); // 142.5 → "142.5", 100 → "100"
 
 // What the row's cells should say, in the sheet's own style. Only done sets count.
 // Weight: "130" when every set is done at the same weight, otherwise one per done set: "225/245/245",
-// "225/245" (2 of 3 done). RPE: "8" when they're all the same, otherwise "7/8/8"; a range as logged,
+// "225/245" (2 of 3 done); an accessory's text as typed, "stack 12" or "stack 10/stack 12" (#84). RPE: "8" when they're all the same, otherwise "7/8/8"; a range as logged,
 // "7-8" (#63). Notes as written.
 export function desiredTexts(sets: LoggedSet[], notes: string | null): RowTexts {
   const done = sets.filter((s) => s.completed);
   return {
-    weight: perSet(done.map((s) => (s.weight === null ? null : fmt(s.weight))), done.length === sets.length),
+    weight: perSet(done.map(weightText), done.length === sets.length),
     rpe: perSet(done.map(rpeText), true),
     notes: (notes ?? "").trim(),
   };
 }
 
+const weightText = (s: LoggedSet) => s.weightText ?? (s.weight === null ? null : fmt(s.weight));
 const rpeText = (s: LoggedSet) => (s.rpe === null ? null : s.rpeMax != null ? `${fmt(s.rpe)}-${fmt(s.rpeMax)}` : fmt(s.rpe));
 
 function perSet(values: (string | null)[], oneValueAllowed: boolean): string {

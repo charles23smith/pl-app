@@ -3,6 +3,8 @@ import { db } from "../db/index.js";
 import { dayExercises, exercises, programDays, programs, sets, sheetRows } from "../db/schema.js";
 import type { Category } from "../defaults.js";
 import type { IsoDate } from "../domain/calendar.js";
+import type { ImportedExercise } from "../domain/parseProgram.js";
+import { weightOrText } from "../domain/weightText.js";
 import type { ResolvedCategories } from "./importCategories.js";
 import type { ProgramPreview } from "./preview.js";
 
@@ -76,6 +78,10 @@ export async function saveImport(
       .returning({ id: programDays.id, week: programDays.week, day: programDays.day });
     const dayId = (week: number, day: number) => dayRows.find((r) => r.week === week && r.day === day)!.id;
 
+    // An accessory's Weight cell that isn't numbers is its weight, as text (#84). On a main lift it's a note,
+    // as before: main lifts need numbers.
+    const textWeight = (e: ImportedExercise) => e.weightText !== null && resolved.byName.get(e.name.toLowerCase()) === "accessory";
+
     // 4. The exercises of each day, in sheet order.
     const slots = days.flatMap((d) =>
       d.exercises.map((e, i) => ({ dayId: dayId(d.week, d.day), position: i + 1, exercise: e })),
@@ -89,7 +95,10 @@ export async function saveImport(
           position: s.position,
           coachNote: s.exercise.note,
           notes: joined(s.exercise.comments, " · ")?.slice(0, NOTES_MAX) ?? null,
-          loggedText: joined(s.exercise.loggedText, "; "),
+          loggedText: joined(
+            textWeight(s.exercise) || s.exercise.weightText === null ? s.exercise.loggedText : [s.exercise.weightText, ...s.exercise.loggedText],
+            "; ",
+          ),
         })),
       )
       .returning({ id: dayExercises.id, dayId: dayExercises.dayId, position: dayExercises.position });
@@ -98,6 +107,7 @@ export async function saveImport(
     // 5. Sets, with what's already logged in the sheet.
     const setRows = slots.flatMap((s) =>
       s.exercise.sets.map((set) => ({
+        ...(textWeight(s.exercise) && set.weightText !== null ? weightOrText(set.weightText) : { weight: set.weight, weightText: null }),
         dayExerciseId: slotId(s.dayId, s.position),
         setNo: set.setNo,
         prescription: set.prescription,
@@ -105,7 +115,6 @@ export async function saveImport(
         targetRepsMax: set.repsMax,
         targetRpe: set.rpeMin,
         targetRpeMax: set.rpeMax,
-        weight: set.weight,
         rpe: set.rpe,
         rpeMax: set.loggedRpeMax,
         completedAt: set.done ? now : null,

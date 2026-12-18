@@ -270,14 +270,18 @@ describe("logged results", () => {
     expect(exercise(1, 2, "Comp Bench").comments).toEqual(["wrist wraps helped"]);
   });
 
-  it("an unreadable weight: sets done, no weight, text kept, and reported with its cell", () => {
+  it("an unreadable weight: sets done, no weight, text kept for each set, and reported with its cell", () => {
     const row = exercise(1, 1, "TBar Row");
     expect(row.sets.every((s) => s.done && s.weight === null)).toBe(true);
-    expect(row.loggedText).toEqual(["3 plates 25 10 5"]);
+    // Kept as each set's weight text (#84): the weight if TBar Row is an accessory, a note if not.
+    expect(row.weightText).toBe("3 plates 25 10 5");
+    expect(row.sets.map((s) => s.weightText)).toEqual(Array(3).fill("3 plates 25 10 5"));
+    expect(row.loggedText).toEqual([]);
     expect(parsed.problems).toContainEqual({
       cell: "C8",
       where: "Week 1 › Wednesday (1st DL/3rd BP)",
       message: expect.stringContaining('"3 plates 25 10 5" isn\'t a weight per set'),
+      textWeightFor: "TBar Row",
     });
   });
 
@@ -529,5 +533,36 @@ describe("weekdays the sheet skips are rest days (#69)", () => {
   it("adds nothing before the program's first day", () => {
     const { weeks } = parseProgram(weeksOf(["Friday", "Saturday"], ["Friday"]));
     expect(weeks[0].days[0].position).toBe(1);
+  });
+});
+
+describe("a Weight cell written as text (#84)", () => {
+  const long = "1 x 100 plate, 2 x 25 plates and the little 5 on the left side only";
+  const grid: string[][] = [];
+  block(grid, 0, "Week 1", {
+    8: ["stack 10/stack 12/stack 12"],
+    12: ["200 last set"],
+    13: ["stack 10/stack 12"],
+    7: [long],
+  });
+  const tab = parseProgram(grid);
+  const row = (d: number, name: string) => tab.weeks[0].days[d - 1].exercises.find((e) => e.name === name)!;
+
+  it('"/" splits it into one text per set, when there is one part per set', () => {
+    expect(row(1, "TBar Row").sets.map((s) => s.weightText)).toEqual(["stack 10", "stack 12", "stack 12"]);
+  });
+
+  it("text without \"/\" is every set's weight text", () => {
+    expect(row(2, "Machine Press").sets.map((s) => s.weightText)).toEqual(Array(3).fill("200 last set"));
+  });
+
+  it("can't be split per set, or too long: a note, as before, and the problem stays", () => {
+    for (const [d, name, text] of [[2, "Preacher Curl Machine", "stack 10/stack 12"], [1, "Belt Squat", long]] as const) {
+      const e = row(d, name);
+      expect(e.weightText).toBeNull();
+      expect(e.loggedText).toEqual([text]);
+      expect(e.sets.every((s) => s.weightText === null)).toBe(true);
+      expect(tab.problems.find((p) => p.message.includes(`"${name}"`))?.textWeightFor).toBeUndefined();
+    }
   });
 });

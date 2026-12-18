@@ -4,7 +4,7 @@
 import { WEIGHT_UNIT } from './format'
 
 export type SetFormFields = { weight: string; reps: string; rpe: string }
-export type SetFormValues = { weight: number | null; reps: number | null; rpe: number | null; rpeMax: number | null }
+export type SetFormValues = { weight: number | null; weightText: string | null; reps: number | null; rpe: number | null; rpeMax: number | null }
 export type ParseResult = { ok: true; values: SetFormValues } | { ok: false; error: string }
 
 // "" → null. Accepts "182,5": some phone keyboards show a comma as the decimal key.
@@ -17,8 +17,19 @@ function toNumber(text: string): number | null | 'invalid' {
 
 const isHalfStep = (n: number) => Number.isInteger(n * 2)
 
-export function parseSetForm(fields: SetFormFields): ParseResult {
-  const weight = toNumber(fields.weight)
+// An accessory's weight written as text (#84): the same limits as the server.
+export const WEIGHT_TEXT_MAX = 60
+
+// allowText: the row is an accessory, so a weight that isn't a number is kept as text (#84).
+export function parseSetForm(fields: SetFormFields, allowText = false): ParseResult {
+  const typed = fields.weight.trim()
+  const asNumber = toNumber(typed)
+  if (allowText && asNumber === 'invalid') {
+    if (typed.includes('/')) return { ok: false, error: 'Weight text can’t contain “/”. For a different weight per set, give each set its own box.' }
+    if (typed.length > WEIGHT_TEXT_MAX) return { ok: false, error: `Weight text must be at most ${WEIGHT_TEXT_MAX} characters.` }
+  }
+  const weightText = allowText && asNumber === 'invalid' ? typed : null
+  const weight = weightText === null ? asNumber : null
   if (weight === 'invalid' || (weight !== null && (weight < 0 || weight > 2000 || !isHalfStep(weight))))
     return { ok: false, error: `Weight must be 0–2000 ${WEIGHT_UNIT}, in steps of 0.5.` }
 
@@ -29,7 +40,7 @@ export function parseSetForm(fields: SetFormFields): ParseResult {
   const rpe = parseRpe(fields.rpe)
   if (rpe === 'invalid') return { ok: false, error: 'RPE must be 1–10 in steps of 0.5, or a range like 7-8.' }
 
-  return { ok: true, values: { weight, reps, ...rpe } }
+  return { ok: true, values: { weight, weightText, reps, ...rpe } }
 }
 
 // "8" → 8; "7-8" (or "7–8", "7 - 8") → the range 7 to 8, kept as a range (#63); "8-8" → 8; "" → none.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "./domain/calendar.js";
 import { categoryEnum } from "./db/schema.js";
+import { WEIGHT_TEXT_MAX } from "./domain/weightText.js";
 
 // Request validation rules (SPEC.md §7). Use inside a route: `const body = registerBody.parse(req.body)`.
 // A failed parse throws a ZodError, which the error middleware turns into a 400.
@@ -51,6 +52,13 @@ const weight = z
   .min(0, "weight must be between 0 and 2000")
   .max(2000, "weight must be between 0 and 2000")
   .multipleOf(0.5, "weight must be in steps of 0.5");
+// An accessory's weight as text (#84), kept as typed (trimmed). Same limits as the database.
+const weightText = z
+  .string({ error: "weightText must be text or null" })
+  .trim()
+  .min(1, `Weight text must be 1–${WEIGHT_TEXT_MAX} characters`)
+  .max(WEIGHT_TEXT_MAX, `Weight text must be 1–${WEIGHT_TEXT_MAX} characters`)
+  .refine((t) => !t.includes("/"), "Weight text can't contain “/”: give each set its own weight instead");
 const reps = z
   .int({ error: "reps must be a whole number" })
   .min(0, "reps must be between 0 and 100")
@@ -104,13 +112,16 @@ export const patchDayExerciseBody = z
           .strictObject({
             id: z.int({ error: "set id must be a whole number" }).positive("set id must be positive"),
             weight: weight.nullable(),
+            // An accessory's weight as text (#84), instead of a number. Left out or null: none.
+            weightText: weightText.nullable().optional(),
             reps: reps.nullable(),
             rpe: rpe.nullable(),
             // The top of an RPE range ("7-8": rpe 7, rpeMax 8, #63). Left out or null: a single RPE.
             rpeMax: rpe.nullable().optional(),
             completed: z.boolean({ error: "completed must be true or false" }),
           })
-          .refine((s) => s.rpeMax == null || (s.rpe !== null && s.rpeMax > s.rpe), "rpeMax must be above rpe"),
+          .refine((s) => s.rpeMax == null || (s.rpe !== null && s.rpeMax > s.rpe), "rpeMax must be above rpe")
+          .refine((s) => s.weight === null || s.weightText == null, "A set has a weight or a weight text, not both"),
       )
       .min(1, "Give at least one set")
       .max(100, "At most 100 sets")

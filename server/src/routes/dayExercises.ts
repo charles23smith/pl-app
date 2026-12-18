@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index.js";
-import { dayExercises, programDays, programs, sets } from "../db/schema.js";
+import { dayExercises, exercises, programDays, programs, sets } from "../db/schema.js";
 import { backdownPct } from "../domain/prescription.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
@@ -13,18 +13,20 @@ import { setColumns, toSetResponse } from "./setShape.js";
 export function dayExercisesRouter(deps: SheetDeps) {
   const router = Router();
 
-  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, reps, rpe, rpeMax?, completed }],
+  // PATCH /day-exercises/:id   body: { notes?: string | null, sets?: [{ id, weight, weightText?, reps, rpe, rpeMax?, completed }],
   //                                    topRowId?: number | null, topSetNo?: number | null }
   // Saves one row of the day (one sheet row, #55) as a whole: its sets and its notes, like the row's
   // Weight, RPE and Notes cells in the coach's sheet. All of it is saved, or none of it.
   // topRowId / topSetNo (#66): a %-backdown row's top set, an earlier row of the same day and one of its
   // sets (null: the heaviest); topRowId null goes back to the guessed one.
+  // weightText (#84): an accessory's weight written as text, in place of a number.
   //   200 → { dayExerciseId, notes, sets, sheet } (every set of the row, as stored)
   //         sheet: the row was then written to the coach's sheet (#56): { pending, message } — pending if the
   //         sheet is still behind, with why; null if the row isn't from a sheet. A failed write never fails
   //         the save: the app is the record, the sheet a copy.
   //   400 → invalid id or body, a set that isn't part of this row, a top set on a row that isn't a %
-  //         backdown, or a top row that isn't earlier on the same day / a set it doesn't have
+  //         backdown, a top row that isn't earlier on the same day / a set it doesn't have, or a weight
+  //         as text on a main lift
   //   404 → no such row (or top row), OR it belongs to another user (same answer, so ids can't be probed)
   router.patch("/:id", async (req, res) => {
     const user = currentUser(req);
@@ -34,8 +36,15 @@ export function dayExercisesRouter(deps: SheetDeps) {
     const result = await db.transaction(async (tx) => {
       // 1. The row, only if this user owns it: day_exercises → program_days → programs.user_id.
       const [row] = await tx
-        .select({ id: dayExercises.id, notes: dayExercises.notes, dayId: dayExercises.dayId, position: dayExercises.position })
+        .select({
+          id: dayExercises.id,
+          notes: dayExercises.notes,
+          dayId: dayExercises.dayId,
+          position: dayExercises.position,
+          category: exercises.category,
+        })
         .from(dayExercises)
+        .innerJoin(exercises, eq(exercises.id, dayExercises.exerciseId))
         .innerJoin(programDays, eq(programDays.id, dayExercises.dayId))
         .innerJoin(programs, eq(programs.id, programDays.programId))
         .where(and(eq(dayExercises.id, id), eq(programs.userId, user.id)))
@@ -67,6 +76,11 @@ export function dayExercisesRouter(deps: SheetDeps) {
           .from(sets)
           .where(and(eq(sets.dayExerciseId, id), inArray(sets.id, ids)));
         if (inRow.length !== ids.length) throw new HttpError(400, "Every set must belong to this exercise");
+        // Main lifts need a number: their weights drive the increments and backdowns (#84). The category is
+        // the stored one, never the client's say-so.
+        if (row.category !== "accessory" && body.sets.some((s) => s.weightText != null)) {
+          throw new HttpError(400, "Only accessories can have a weight written as text.");
+        }
 
         // One UPDATE per set: a row has a handful of sets, and the transaction makes them one save.
         for (const s of body.sets) {
@@ -74,6 +88,7 @@ export function dayExercisesRouter(deps: SheetDeps) {
             .update(sets)
             .set({
               weight: s.weight,
+              weightText: s.weightText ?? null,
               reps: s.reps,
               rpe: s.rpe,
               rpeMax: s.rpeMax ?? null,

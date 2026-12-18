@@ -33,15 +33,27 @@ export type PreviewSet = {
   rpeMax: number | null
   done: boolean
   weight: number | null
+  weightText: string | null // this set's part of a Weight cell that isn't numbers (#84)
   rpe: number | null
   cell: string
 }
-export type PreviewExerciseRow = { name: string; note: string | null; comments: string[]; loggedText: string[]; sets: PreviewSet[] }
+// weightText: a Weight cell that isn't numbers but can be each set's weight (#84): an accessory's weight,
+// a main lift's note.
+export type PreviewExerciseRow = {
+  name: string
+  note: string | null
+  comments: string[]
+  loggedText: string[]
+  weightText: string | null
+  sets: PreviewSet[]
+}
 export type PreviewDay = { day: number; name: string; note: string | null; exercises: PreviewExerciseRow[] }
 // listed: false = a weekday the sheet skips, counted as a rest day (#69)
 export type PreviewRestDay = { position: number; name: string; note: string | null; listed: boolean }
 export type PreviewWeek = { week: number; label: string; cell: string; days: PreviewDay[]; restDays: PreviewRestDay[] }
-export type SheetProblem = { cell: string; where: string; message: string }
+// textWeightFor: the exercise whose Weight cell this is, when its text can be the weight (#84). Not a problem
+// once that exercise is an accessory.
+export type SheetProblem = { cell: string; where: string; message: string; textWeightFor?: string }
 export type PreviewExercise = { name: string; category: Category | null; matched: string | null; saved: boolean }
 export type ProgramPreview = {
   spreadsheet: { id: string; title: string }

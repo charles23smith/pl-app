@@ -1,0 +1,2 @@
+ALTER TABLE "sets" ADD COLUMN "weight_text" text;--> statement-breakpoint
+ALTER TABLE "sets" ADD CONSTRAINT "sets_weight_text_check" CHECK ("sets"."weight_text" is null or (char_length("sets"."weight_text") between 1 and 60 and strpos("sets"."weight_text", '/') = 0 and "sets"."weight" is null));

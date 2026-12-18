@@ -29,6 +29,7 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
   const [error, setError] = useState<string | null>(null)
   const { done, total } = rowProgress(sets)
   const prescribed = prescribedRpe(sets) // "8", "7-8", or null: no "As prescribed" button (#63)
+  const allowText = exercise.category === 'accessory' // an accessory's weight can be text, "stack 12" (#84)
   const asPrescribed = isAsPrescribed(fields.rpe, sets)
 
   const topSetRef = useRef<HTMLSelectElement>(null)
@@ -52,7 +53,7 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
   }
 
   function save(completed: boolean) {
-    const parsed = parseRowForm(fields, sets, completed)
+    const parsed = parseRowForm(fields, sets, completed, allowText)
     if (!parsed.ok) {
       setError(parsed.error)
       return
@@ -68,20 +69,25 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
   const update = (key: 'reps' | 'rpe') => (e: ChangeEvent<HTMLInputElement>) => change({ [key]: e.target.value })
 
   // ---- Weight: chips, −/+ buttons, or typing. Per set, a chip fills the box last tapped.
+  // On an accessory the boxes take text too (#84): the full keyboard instead of the number pad, and no −/+
+  // while the box holds text. Chips can be text as well ("stack 12").
   const weightRef = useRef<HTMLInputElement>(null)
   const weightInputId = useId()
   const weightLabelId = useId()
   const recent = useRecentWeights(exercise.exerciseId)
-  const lastWeight = recent?.[0] ?? null // most recent first
+  const lastWeight = recent?.find((w): w is number => typeof w === 'number') ?? null // most recent first
   const [activeSet, setActiveSet] = useState(0)
   const perSet = fields.mode === 'each'
-  const current = weightValue(perSet ? (fields.weights[activeSet] ?? '') : fields.weight)
+  const current = (perSet ? (fields.weights[activeSet] ?? '') : fields.weight).trim()
+  const isCurrent = (chip: number | string) => (typeof chip === 'number' ? weightValue(current) === chip : current === chip)
+  const weightIsText = allowText && fields.weight.trim() !== '' && weightValue(fields.weight) === null
+  const weightInputMode = allowText ? 'text' : 'decimal'
 
   const setWeight = (weight: string) =>
     perSet ? change({ weights: fields.weights.map((w, i) => (i === activeSet ? weight : w)) }) : change({ weight })
   const setOneWeight = (i: number, weight: string) => change({ weights: fields.weights.map((w, j) => (j === i ? weight : w)) })
 
-  // "+ Add new": a weight that isn't a chip. Clear the field and focus it, which opens the number pad.
+  // "+ Add new": a weight that isn't a chip. Clear the field and focus it, which opens the keyboard.
   // focus() runs inside the tap handler, so iOS allows the keyboard to open.
   const addNew = () => {
     setWeight('')
@@ -145,7 +151,7 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
                   <span>Set {i + 1}</span>
                   <input
                     id={`${weightInputId}-${i}`}
-                    inputMode="decimal"
+                    inputMode={weightInputMode}
                     autoComplete="off"
                     placeholder="—"
                     value={w}
@@ -156,34 +162,39 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
               ))}
             </div>
           ) : (
-            <div className="weight-picker__stepper">
-              <button
-                type="button"
-                className="weight-picker__step"
-                aria-label={`Decrease weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
-                onClick={() => setWeight(stepWeight(fields.weight, -WEIGHT_STEP, lastWeight))}
-              >
-                −{WEIGHT_STEP}
-              </button>
-              {/* type=text + inputMode: phone shows a number pad, without type=number's quirks.
-                  Not auto-focused: the keyboard would cover the chips, which are the fast path. */}
+            <div className={weightIsText ? 'weight-picker__stepper weight-picker__stepper--text' : 'weight-picker__stepper'}>
+              {!weightIsText && (
+                <button
+                  type="button"
+                  className="weight-picker__step"
+                  aria-label={`Decrease weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
+                  onClick={() => setWeight(stepWeight(fields.weight, -WEIGHT_STEP, lastWeight))}
+                >
+                  −{WEIGHT_STEP}
+                </button>
+              )}
+              {/* type=text + inputMode: phone shows a number pad, without type=number's quirks (the full
+                  keyboard on an accessory, #84). Not auto-focused: the keyboard would cover the chips,
+                  which are the fast path. */}
               <input
                 ref={weightRef}
                 id={weightInputId}
-                inputMode="decimal"
+                inputMode={weightInputMode}
                 autoComplete="off"
-                placeholder="—"
+                placeholder={allowText ? 'kg or text' : '—'}
                 value={fields.weight}
                 onChange={(e) => setWeight(e.target.value)}
               />
-              <button
-                type="button"
-                className="weight-picker__step"
-                aria-label={`Increase weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
-                onClick={() => setWeight(stepWeight(fields.weight, WEIGHT_STEP, lastWeight))}
-              >
-                +{WEIGHT_STEP}
-              </button>
+              {!weightIsText && (
+                <button
+                  type="button"
+                  className="weight-picker__step"
+                  aria-label={`Increase weight by ${WEIGHT_STEP} ${WEIGHT_UNIT}`}
+                  onClick={() => setWeight(stepWeight(fields.weight, WEIGHT_STEP, lastWeight))}
+                >
+                  +{WEIGHT_STEP}
+                </button>
+              )}
             </div>
           )}
 
@@ -195,10 +206,10 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
           >
             {recent?.map((w) => (
               <button
-                key={w}
+                key={String(w)}
                 type="button"
                 className="weight-chip"
-                aria-pressed={current === w} // highlights the chip that matches the field
+                aria-pressed={isCurrent(w)} // highlights the chip that matches the field
                 onClick={() => setWeight(String(w))}
               >
                 {w}
