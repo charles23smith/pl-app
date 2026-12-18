@@ -1,34 +1,93 @@
-/* ---- Onboarding (#81): the install hint and the template link ---- */
+/* ---- Onboarding (#81, #89): the install button and its steps, and the template link ---- */
 
-/* Compact, so it doesn't push the day's first exercise off a small screen */
-.install-hint {
+/* One small row above the day, on the right, so it doesn't push the first exercise down much */
+.install-bar {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
+}
+
+/* Secondary: outlined in the accent color, never filled (the page's main action is the filled one) */
+.install-button {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--accent);
+  font: inherit;
   font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-/* The iPhone tip and "Not now" share one row; with two buttons (Install app), they wrap below */
-.install-hint p {
-  flex: 1 1 10rem;
+.install-button:active {
+  filter: brightness(0.9);
+}
+
+.install-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.install-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.install-sheet__close {
+  color: var(--text-muted);
+  font-size: var(--text-xl);
+}
+
+.install-sheet__lead {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.install-sheet__now {
+  min-height: var(--tap-lg);
+}
+
+/* "On iPhone or iPad, in Safari:" above the steps */
+.install-sheet__for {
   margin: 0;
+  font-weight: 600;
 }
 
-.install-hint__share {
-  vertical-align: -0.15em;
+.install-sheet__now + .install-sheet__for {
+  margin-top: var(--space-4);
+}
+
+.install-sheet__steps {
+  margin: var(--space-3) 0 var(--space-4);
+  padding-left: var(--space-5);
+  line-height: 1.5;
+}
+
+.install-sheet__steps li + li {
+  margin-top: var(--space-3);
+}
+
+.install-sheet__steps li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Icons as they look on screen, inline with the text */
+.install-sheet__icon {
+  vertical-align: -0.2em;
   color: var(--accent);
 }
 
-.install-hint__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
+.install-sheet__dismiss {
+  align-self: center;
+  color: var(--text-muted);
 }
 
 .template-help {

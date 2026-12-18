@@ -1,5 +1,5 @@
 // Chrome's offer to install the app (#81), caught as soon as the page loads and kept until the
-// install card asks for it. A module of its own, outside React: the browser can fire
+// install sheet's "Install now" asks for it (#89). A module of its own, outside React: the browser can fire
 // beforeinstallprompt before anything is drawn, and only once.
 
 // Chrome's install offer. Not in TypeScript's DOM types: it's Chromium-only.
@@ -12,7 +12,7 @@ const changed = () => listeners.forEach((listener) => listener())
 // Called once at startup (main.tsx).
 export function captureInstallPrompt() {
   window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault() // no automatic banner: the card offers it, and "Not now" is respected
+    event.preventDefault() // no automatic banner: the install sheet offers it, and "Don't show this again" is respected
     offer = event as InstallPromptEvent
     changed()
   })
@@ -30,7 +30,7 @@ export function subscribeToInstallOffer(listener: () => void) {
 export const canInstall = () => offer !== null
 
 // Opens the browser's own install dialog. Accepted: appinstalled follows, and from then on the app opens
-// installed. Declined: Chrome may offer again later (a new beforeinstallprompt), and the card comes back.
+// installed. Declined: Chrome may offer again later (a new beforeinstallprompt), and "Install now" comes back.
 export async function showInstallOffer() {
   const current = offer
   if (!current) return
