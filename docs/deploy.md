@@ -39,7 +39,8 @@ database is wiped).
    | Setting | Value |
    |---|---|
    | Runtime | Node (the version comes from `engines` in package.json: 24.x) |
-   | Branch | `main` |
+   | Branch | `prod` (the release branch: see [Releasing](#releasing)) |
+   | Auto-Deploy | On Commit (Settings → Build & Deploy), so merging into `prod` deploys |
    | Build command | `npm ci --include=dev && npm run build` |
    | Start command | `npm run migrate && npm start` |
    | Health check path | `/api/health` (under Advanced) |
@@ -70,8 +71,8 @@ database is wiped).
    the top of the service page, e.g. `https://pl-app.onrender.com`. If it differs from what you put
    in `APP_ORIGINS`, fix that setting (Render redeploys by itself).
 
-After that, every push to `main` deploys again. Installed apps pick up the new version on their next
-launch (the service worker updates itself).
+After that, every merge into `prod` deploys again; merges into `dev` don't. Installed apps pick up the
+new version on their next launch (the service worker updates itself).
 
 ## 3. Google Cloud
 
@@ -111,6 +112,53 @@ Until it's set, the app doesn't mention a template. To see it in dev, put the sa
 - [ ] Sign in with Google, import a sheet through the Picker, log a row, and see it in the sheet.
 - [ ] Android Chrome offers to install it; on iPhone, Safari → Share → Add to Home Screen. It opens
       full screen.
+
+## Releasing
+
+Two long-lived branches:
+
+- **`dev`**: where work happens. Branch from `dev`, open the PR into `dev`, merge when it's done. Nothing
+  deploys.
+- **`prod`**: what's live. Render deploys every commit that lands on it. It only changes through a PR.
+
+```
+feature branch ──PR──▶ dev ──release PR──▶ prod ──▶ Render deploys
+```
+
+### A release
+
+1. On `dev`, check the batch: `npm test`, `npm run build`, and a look on the phone (`npm run dev` and
+   Tailscale, [phone-access.md](phone-access.md)).
+2. Open a PR from `dev` into `prod`, titled "Release 2026-12-18", listing the PRs it includes.
+3. Merge it with **Create a merge commit**, never squash or rebase: `prod` then holds `dev`'s own
+   commits, so the next release PR shows only what's new.
+4. Watch Render's **Events** until the deploy is live, then check the site (the list in step 5).
+
+**Migrations go out with the release.** A migration merged into `dev` reaches the production database
+only when it's released, and it runs before the new version starts. Read a release's migrations twice:
+Render's Rollback goes back to the old code, but doesn't undo a migration. Only add things a release
+can be rolled back over (a new nullable column, a new table), and remove old ones in a later release.
+
+### A fix that can't wait (hotfix)
+
+1. Branch from `prod`, fix it, and open the PR into `prod`. Merging it deploys.
+2. Then open a PR from `prod` into `dev` and merge it (a merge commit), so the fix isn't lost or undone
+   by the next release.
+
+### Going back (rollback)
+
+Render → **Events** → **Rollback** on the last good deploy. It runs the old code at once, without
+changing `prod`. Then fix forward: a hotfix, or a revert PR into `prod`, so the next deploy doesn't
+bring the problem back.
+
+### Protecting `prod`
+
+GitHub → the repo's **Settings → Rules → Rulesets → New ruleset → New branch ruleset**:
+
+- Name `prod`, Enforcement status **Active**.
+- Target branches → **Add target → Include by pattern** → `prod`.
+- Keep **Restrict deletions** and **Block force pushes**; turn on **Require a pull request before
+  merging**, with 0 required approvals (one person can't approve their own PR).
 
 ## Deleting someone's data
 
