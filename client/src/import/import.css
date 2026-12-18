@@ -145,7 +145,6 @@
 }
 
 .preview__problems,
-.preview__exercises,
 .preview__day ul {
   margin: 0;
   padding: 0;
@@ -163,44 +162,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Name on the left, category on the right; they stack on a narrow phone */
-.preview__exercise {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--border);
-}
-
-.preview__exercise-name {
-  display: flex;
-  flex: 1 1 10rem;
-  flex-direction: column;
-  min-width: 0;
-  font-weight: 600;
-}
-
-.preview__select {
-  flex: 0 0 9.5rem;
-  min-height: var(--tap);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-md); /* at least 16px, or iOS zooms in */
-}
-
-.preview__select--needed {
-  border-color: var(--accent);
-}
-
-.preview__select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Where categories are changed now (#97): one quiet line instead of the old category step */
+.preview__categories {
+  margin: var(--space-4) 0 0;
 }
 
 .preview__section-title {

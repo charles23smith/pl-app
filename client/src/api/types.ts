@@ -24,6 +24,7 @@ export type DayExercise = {
   exerciseId: number;
   name: string;
   category: Category;
+  categoryUnsure: boolean; // imported as an accessory for want of a guess: "Check category" until chosen (#97)
   position: number;
   coachNote: string | null; // from the sheet: "Belt Squat (Make it squatty)"
   notes: string | null; // the athlete's own notes, editable

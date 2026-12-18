@@ -3,7 +3,7 @@ import { type Request, Router } from "express";
 import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
 import { db } from "../db/index.js";
-import { categoryEnum, exercises, programs } from "../db/schema.js";
+import { exercises, programs } from "../db/schema.js";
 import type { IsoDate } from "../domain/calendar.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
@@ -21,17 +21,17 @@ import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js"
 //                         to open on (the newest block)
 //   GET  /sheets/:id/tabs/:tabId/preview → that block parsed into weeks → days → exercises → sets, with
 //                         a category per exercise and the cells that couldn't be read. Saves nothing.
-//   POST /sheets/:id/tabs/:tabId/import { categories } → reads and parses the block again, and saves it
-//                         as a new program with the chosen categories.
+//   POST /sheets/:id/tabs/:tabId/import { startsOn } → reads and parses the block again, and saves it
+//                         as a new program, each exercise with its saved or guessed category (#97).
 
 // Google's spreadsheet ids are long URL-safe strings; anything else never reaches Google.
 const spreadsheetId = z.string().regex(/^[A-Za-z0-9_-]{20,200}$/);
 const params = z.strictObject({ spreadsheetId });
 const tabParams = z.strictObject({ spreadsheetId, tabId: z.coerce.number().int().min(0) });
-// Category per exercise name, as chosen on the preview. Only changed or chosen ones need to be sent.
 // startsOn: the date of Week 1's first day (#73), as chosen on the preview; left out, the suggested one.
+// categories: sent by app versions from before #97 (a phone can still have one cached); ignored now.
 const importBody = z.strictObject({
-  categories: z.record(z.string().min(1).max(200), z.enum(categoryEnum.enumValues)).default({}),
+  categories: z.unknown().optional(),
   startsOn: isoDate.optional(),
 });
 
@@ -121,7 +121,7 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
     const body = importBody.safeParse(req.body ?? {});
     if (!body.success) {
       const badDate = body.error.issues.some((i) => i.path[0] === "startsOn");
-      throw new HttpError(400, badDate ? "The start date must look like 2026-12-15." : "Categories must be squat, bench, deadlift or accessory.");
+      throw new HttpError(400, badDate ? "The start date must look like 2026-12-15." : "That isn't an import request.");
     }
     const { user, spreadsheet, tab, preview } = await readBlock(req);
 
@@ -131,9 +131,7 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
       throw new HttpError(400, "This block's days don't name weekdays, so it can't have a start date.");
     }
 
-    const resolved = resolveCategories(preview, body.data.categories);
-    if (!resolved.ok) throw new HttpError(resolved.status, resolved.message);
-
+    const resolved = resolveCategories(preview);
     const source = { spreadsheetId: spreadsheet.id, tabId: tab.id, tabTitle: tab.title };
     res.status(201).json(await saveImport(user.id, source, preview, resolved, startsOn));
   });

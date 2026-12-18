@@ -1,34 +1,30 @@
 import type { Category } from "../defaults.js";
 import type { ProgramPreview } from "./preview.js";
 
-// Which category each exercise is saved with, from the preview and the user's choices (#44).
+// Which category each exercise is saved with (#44). No step asks for them (#97): an exercise keeps the
+// category it already has, a new one gets the keyword guess, and a category is changed later from the
+// exercise itself (PATCH /exercises/:id).
+//
+// A name that says "competition" but not which lift ("Comp Variation") has no guess. It's saved as an
+// accessory, the safe default (no increments, no backdowns worked out from it), flagged so the app asks
+// to check it.
 
-export type CategoryChoices = Record<string, Category>; // exercise name (as in the preview) → category
+export type ResolvedCategories = {
+  byName: Map<string, Category>; // lowercased exercise name → category
+  unsure: Set<string>; // lowercased names saved as an accessory for want of a guess
+  keywordMisses: number; // new exercises no keyword matched: how often the guesser falls back
+};
 
-export type ResolvedCategories =
-  | { ok: true; byName: Map<string, Category>; keywordMisses: number; categoryCorrections: number }
-  | { ok: false; status: 400 | 409; message: string };
-
-// The final category of every exercise: the user's choice, else the preview's (saved or guessed).
 // Pure, so it's unit tested.
-export function resolveCategories(preview: ProgramPreview, choices: CategoryChoices): ResolvedCategories {
-  const known = new Map(preview.exercises.map((e) => [e.name.toLowerCase(), e]));
-  // The choices were made on a preview. If they name an exercise the sheet no longer has, the sheet
-  // changed in between: saving would quietly use a program the user never saw.
-  const unknown = Object.keys(choices).find((name) => !known.has(name.toLowerCase()));
-  if (unknown) return { ok: false, status: 409, message: "The sheet changed since the preview. Preview it again." };
-
-  const chosenByName = new Map(Object.entries(choices).map(([name, c]) => [name.toLowerCase(), c]));
+export function resolveCategories(preview: ProgramPreview): ResolvedCategories {
   const byName = new Map<string, Category>();
+  const unsure = new Set<string>();
   let keywordMisses = 0;
-  let categoryCorrections = 0;
   for (const e of preview.exercises) {
-    const chosen = chosenByName.get(e.name.toLowerCase()) ?? e.category;
-    if (!chosen) return { ok: false, status: 400, message: `Choose a category for "${e.name}".` };
-    byName.set(e.name.toLowerCase(), chosen);
-    if (e.saved) continue; // only the categoriser's own guesses are scored
-    if (e.matched === null && e.category !== null) keywordMisses++;
-    if (e.category !== null && chosen !== e.category) categoryCorrections++;
+    const key = e.name.toLowerCase();
+    byName.set(key, e.category ?? "accessory");
+    if (e.category === null) unsure.add(key);
+    if (!e.saved && e.matched === null && e.category !== null) keywordMisses++; // only the guesser's own work
   }
-  return { ok: true, byName, keywordMisses, categoryCorrections };
+  return { byName, unsure, keywordMisses };
 }

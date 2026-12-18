@@ -1,5 +1,5 @@
 import { type ChangeEvent, type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
-import type { DayExercise } from '../api/types'
+import type { Category, DayExercise } from '../api/types'
 import { backdownView, type BackdownView, topRowLabel } from './backdown'
 import { formatRowTarget, rowProgress, WEIGHT_UNIT } from './format'
 import { initialRowFields, isAsPrescribed, parseRowForm, prescribedRpe, type RowFields, type SetSave, switchMode } from './rowForm'
@@ -12,6 +12,7 @@ type Props = {
   dayRows: DayExercise[] // every row of the day: a backdown's top set is one of them (#66)
   onSave: (sets: SetSave[], notes: string | null) => void // notes: trimmed (blank → null)
   onSetTopSet: (topRowId: number | null, topSetNo: number | null) => Promise<string | null> // why it failed, or null
+  onSetCategory: (category: Category) => Promise<string | null> // why it failed, or null (#97)
   focusTopSet?: boolean // opened from the card's "Change top set": start at the top set picker
   onClose: () => void
 }
@@ -20,7 +21,7 @@ type Props = {
 // every set (or one per set), one reps and one RPE for the row, and the row's notes.
 // Built on the native <dialog>: showModal() gives focus trapping, Esc-to-close and an inert background
 // for free (better accessibility than a hand-made overlay).
-export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet = false, onClose }: Props) {
+export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory, focusTopSet = false, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const { sets } = exercise
   const [fields, setFields] = useState(() => initialRowFields(sets))
@@ -114,6 +115,7 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, focusTopSet =
         <div className="set-sheet__grabber" aria-hidden="true" />
         <h2 id="set-sheet-title">{exercise.name}</h2>
         <p className="set-sheet__target">Target: {formatRowTarget(sets)}</p>
+        <CategoryPicker exercise={exercise} onSetCategory={onSetCategory} />
         {backdown && (
           <BackdownPanel
             exercise={exercise}
@@ -376,6 +378,92 @@ function BackdownPanel({
             </button>
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+// ---- The exercise's category (#97): changed here, for every day and block that has the exercise ----
+
+const CATEGORIES: { category: Category; label: string; means: string }[] = [
+  { category: 'squat', label: 'Squat', means: 'A main lift: listed first, under Squat in By lift.' },
+  { category: 'bench', label: 'Bench', means: 'A main lift: listed first, under Bench in By lift.' },
+  { category: 'deadlift', label: 'Deadlift', means: 'A main lift: listed first, under Deadlift in By lift.' },
+  { category: 'accessory', label: 'Accessory', means: 'Listed after the main lifts. Its weight can be text, like “stack 12”.' },
+]
+const labelOf = (category: Category) => CATEGORIES.find((c) => c.category === category)!.label
+
+// One button, "Category: Squat", opening the four choices. Picking one saves it at once (the day then reloads,
+// so the cards' order, tabs and backdowns follow). A category the import couldn't guess starts open, with a
+// button to keep it as it is.
+function CategoryPicker({ exercise, onSetCategory }: { exercise: DayExercise; onSetCategory: (category: Category) => Promise<string | null> }) {
+  const [open, setOpen] = useState(exercise.categoryUnsure)
+  const [saving, setSaving] = useState<Category | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const panelId = useId()
+  const name = useId()
+  const shown = saving ?? exercise.category
+
+  async function choose(category: Category) {
+    setSaving(category)
+    setError(null)
+    const failed = await onSetCategory(category)
+    setSaving(null)
+    if (failed) setError(failed)
+    else setOpen(false)
+  }
+
+  return (
+    <div className="category-picker">
+      <button
+        type="button"
+        className="category-picker__toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(!open)}
+      >
+        <span>
+          Category: <strong>{labelOf(exercise.category)}</strong>
+          {exercise.categoryUnsure && <span className="category-picker__unsure">, to check</span>}
+        </span>
+        <span className="category-picker__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="category-picker__panel">
+          {exercise.categoryUnsure && (
+            <p className="category-picker__check">
+              The name doesn’t say which lift, so it was imported as an accessory. Is that right?
+            </p>
+          )}
+          <fieldset className="category-picker__choices" disabled={saving !== null}>
+            <legend className="visually-hidden">Category for {exercise.name}</legend>
+            {CATEGORIES.map((c) => (
+              <label key={c.category} className="category-choice">
+                <input type="radio" name={name} value={c.category} checked={shown === c.category} onChange={() => void choose(c.category)} />
+                <span className="category-choice__text">
+                  <span className="category-choice__label">{c.label}</span>
+                  <span className="category-choice__means">{c.means}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {exercise.categoryUnsure && (
+            <button type="button" className="link-button" disabled={saving !== null} onClick={() => void choose(exercise.category)}>
+              Yes, keep it as {labelOf(exercise.category).toLowerCase()}
+            </button>
+          )}
+          <p className="category-picker__note">Changes it everywhere {exercise.name} is in your program.</p>
+        </div>
+      )}
+      <p role="status" className="category-picker__status">
+        {saving !== null ? 'Saving…' : ''}
+      </p>
+      {error && (
+        <p className="set-sheet__error" role="alert">
+          {error}
+        </p>
       )}
     </div>
   )

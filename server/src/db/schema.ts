@@ -65,6 +65,9 @@ export const exercises = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     category: categoryEnum("category").notNull(),
+    // The category is a fallback, not a guess (#97): the name says "competition" but not which lift, so it was
+    // imported as an accessory. The app asks to check it, until the category is chosen in the logging sheet.
+    categoryUnsure: boolean("category_unsure").notNull().default(false),
     // null = use the category increment from `progression`
     incrementOverride: numeric("increment_override", { precision: 5, scale: 2, mode: "number" }),
   },

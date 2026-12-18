@@ -20,30 +20,29 @@ export async function saveImport(
   userId: number,
   source: ImportSource,
   preview: ProgramPreview,
-  resolved: Extract<ResolvedCategories, { ok: true }>,
+  resolved: ResolvedCategories,
   startsOn: IsoDate | null = null, // the date of Week 1's first day (#73)
 ): Promise<ImportResult> {
   const now = new Date();
 
   return db.transaction(async (tx) => {
-    // 1. Exercises: reuse the user's own (matched by name, any case), create the new ones.
-    //    A category changed in the preview is saved on the exercise: it's the user's decision.
+    // 1. Exercises: reuse the user's own (matched by name, any case: their category stays), create the new
+    //    ones with the guessed category (#97).
     const existing = await tx
       .select({ id: exercises.id, name: exercises.name, category: exercises.category })
       .from(exercises)
       .where(eq(exercises.userId, userId));
     const exerciseIds = new Map<string, number>();
-    const toCreate: { userId: number; name: string; category: Category }[] = [];
+    const toCreate: { userId: number; name: string; category: Category; categoryUnsure: boolean }[] = [];
     for (const e of preview.exercises) {
       const key = e.name.toLowerCase();
       const category = resolved.byName.get(key)!;
       const found = existing.find((x) => x.name.toLowerCase() === key);
       if (!found) {
-        toCreate.push({ userId, name: e.name, category });
+        toCreate.push({ userId, name: e.name, category, categoryUnsure: resolved.unsure.has(key) });
         continue;
       }
       exerciseIds.set(key, found.id);
-      if (found.category !== category) await tx.update(exercises).set({ category }).where(eq(exercises.id, found.id));
     }
     if (toCreate.length > 0) {
       const created = await tx.insert(exercises).values(toCreate).returning({ id: exercises.id, name: exercises.name });
@@ -60,7 +59,7 @@ export async function saveImport(
         sheetTabId: source.tabId,
         sheetTabTitle: source.tabTitle,
         keywordMisses: resolved.keywordMisses,
-        categoryCorrections: resolved.categoryCorrections,
+        categoryCorrections: 0, // counted from here on, as categories are changed (#97)
         startsOn,
       })
       .returning({ id: programs.id });
