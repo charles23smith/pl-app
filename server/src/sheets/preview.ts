@@ -8,7 +8,7 @@ import { parseProgram, type ParsedProgram } from "../domain/parseProgram.js";
 
 export type PreviewExercise = {
   name: string;
-  category: Category | null; // null: a competition lift that doesn't say which; the user must choose
+  category: Category | null; // null: a competition lift that doesn't say which; imported as an accessory to check (#97)
   matched: string | null; // the keyword that decided it (null: none matched, or a saved category)
   saved: boolean; // the user already has this exercise: its saved category is kept
 };

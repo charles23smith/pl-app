@@ -1,0 +1,1 @@
+ALTER TABLE "exercises" ADD COLUMN "category_unsure" boolean DEFAULT false NOT NULL;

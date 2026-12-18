@@ -130,3 +130,49 @@ export function backdownPct(prescription: string | null): [number, number] | nul
   const high = m[2] ? Number(m[2]) : low;
   return low > 0 && high < 100 && low <= high ? [low, high] : null;
 }
+
+// ---- The stacked layout (#64): sets×reps and the load in two cells ----
+
+// One set's rep target. null: as many as possible ("AMRAP").
+export type SetReps = { repsMin: number | null; repsMax: number | null };
+
+const SETS_PART = /^(\d+)\s*[x×]\s*(?:(\d+)(?:\s*-\s*(\d+))?|(amrap))\b\s*([a-z ]*)$/i;
+const MAX_SETS = 20;
+
+// The Sets x Reps cell, one target per set. "3x6"; "1x10-12"; words after the numbers are fine and stay in
+// the cell's text ("2x12 each arm", "2x30 seconds"); parts joined by "," or "+" follow each other ("3x15,
+// 1XAMRAP": three sets of 15, then one as many as possible). null: not sets×reps.
+export function parseSetsReps(text: string): SetReps[] | null {
+  const cell = text.trim();
+  if (cell === "") return null;
+  const sets: SetReps[] = [];
+  for (const part of cell.split(/\s*[,+]\s*/)) {
+    const m = SETS_PART.exec(part);
+    if (!m) return null;
+    const count = Number(m[1]);
+    const reps: SetReps = m[4] ? { repsMin: null, repsMax: null } : { repsMin: Number(m[2]), repsMax: Number(m[3] ?? m[2]) };
+    if (count < 1 || (reps.repsMin !== null && (reps.repsMin < 1 || reps.repsMax! > 100 || reps.repsMax! < reps.repsMin))) return null;
+    for (let i = 0; i < count; i++) sets.push(reps);
+  }
+  return sets.length <= MAX_SETS ? sets : null;
+}
+
+// The coach's target in the "Weight in KG" cell. Never null: text that isn't a load is kept as written.
+// "RPE 6", "RPE 4-5", ".RPE 7" (a stray dot), "Buildup to RPE 8" → an RPE; "110kg", "107.5kg Week 3 loads",
+// "110" → a weight in kg (the words stay in the text); "10lbs DB" → nothing: pounds are never converted.
+export type Load = { rpeMin: number | null; rpeMax: number | null; weight: number | null };
+
+export function parseLoad(text: string): Load {
+  const cell = text.trim().replace(/^[.,;:]+/, "").trim().toLowerCase();
+  const load: Load = { rpeMin: null, rpeMax: null, weight: null };
+  if (cell === "" || /\d\s*(?:lbs?|pounds?)\b/.test(cell)) return load;
+
+  const rpe = new RegExp(String.raw`\brpe\s*(${NUMBER})(?:\s*[-\u2013]\s*(${NUMBER}))?`).exec(cell);
+  if (rpe) {
+    const [low, high] = [Number(rpe[1]), Number(rpe[2] ?? rpe[1])];
+    if (isRpe(low) && isRpe(high) && low <= high) [load.rpeMin, load.rpeMax] = [low, high];
+  }
+  const kg = new RegExp(String.raw`^(${NUMBER})\s*(?:kgs?\b|kilos?\b|$)`).exec(cell);
+  if (kg && isWeight(Number(kg[1]))) load.weight = Number(kg[1]);
+  return load;
+}

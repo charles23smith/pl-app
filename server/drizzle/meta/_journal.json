@@ -71,6 +71,20 @@
       "when": 1797583437075,
       "tag": "0009_accessory_weight_text",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797591846534,
+      "tag": "0010_category_unsure",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797592659280,
+      "tag": "0011_stacked_program_format",
+      "breakpoints": true
     }
   ]
 }

@@ -70,17 +70,12 @@ export type ProgramPreview = {
 
 export type ImportResult = { programId: number; weeks: number; days: number; exercises: number; sets: number; doneSets: number }
 
-// Saves the block as a new program. The server reads the sheet again; only the choices are sent: categories,
-// and when Week 1 starts (null: the block can't have dates).
-export async function importBlock(
-  spreadsheetId: string,
-  tabId: number,
-  categories: Record<string, Category>,
-  startsOn: string | null,
-): Promise<ImportResult> {
+// Saves the block as a new program. The server reads the sheet again; only the choice is sent: when Week 1
+// starts (null: the block can't have dates). Categories are the saved or guessed ones (#97).
+export async function importBlock(spreadsheetId: string, tabId: number, startsOn: string | null): Promise<ImportResult> {
   return (await apiFetch<ImportResult>(`/sheets/${encodeURIComponent(spreadsheetId)}/tabs/${tabId}/import`, {
     method: 'POST',
-    body: JSON.stringify(startsOn === null ? { categories } : { categories, startsOn }),
+    body: JSON.stringify(startsOn === null ? {} : { startsOn }),
   }))!
 }
 

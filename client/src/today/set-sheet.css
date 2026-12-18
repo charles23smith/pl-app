@@ -14,8 +14,11 @@
   overscroll-behavior: contain; /* scrolling the sheet doesn't scroll the page behind it */
 }
 
+/* Black, so the page behind only gets darker and keeps its color in every palette (#102); a tint would
+   turn a black background blue. */
 .set-sheet::backdrop {
-  background: rgba(2, 6, 23, 0.6);
+  background: rgba(0, 0, 0, 0.6);
+  opacity: var(--sheet-backdrop, 1); /* fades while the sheet is swiped down (#100) */
 }
 
 .set-sheet[open] {
@@ -40,10 +43,22 @@
   padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); /* clear the home indicator */
 }
 
+/* The bar to swipe the sheet down by (#100). Padded, so there's more than 4px to put a finger on; the
+   negative margins keep the bar where it was. */
 .set-sheet__grabber {
+  box-sizing: content-box;
   width: var(--space-7);
   height: var(--space-1);
-  margin: 0 auto var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  margin: calc(-1 * var(--space-2)) auto calc(var(--space-3) - var(--space-2));
+  cursor: grab;
+  touch-action: none; /* the drag is the sheet's, never a scroll */
+}
+
+.set-sheet__grabber::before {
+  content: '';
+  display: block;
+  height: 100%;
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
 }
@@ -55,7 +70,7 @@
 }
 
 .set-sheet__target {
-  margin: var(--space-1) 0 var(--space-4);
+  margin: var(--space-1) 0 var(--space-2);
   color: var(--text-muted);
 }
 
@@ -334,4 +349,127 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-weight: 400;
+}
+
+/* ---- The exercise's category (#97) ---- */
+
+.category-picker {
+  margin-bottom: var(--space-4);
+}
+
+/* "Category: Squat ›": reads as a setting, with the chevron saying it opens */
+.category-picker__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  margin-left: calc(-1 * var(--space-2)); /* the text lines up with the title */
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.category-picker__toggle strong {
+  color: var(--accent);
+}
+
+.category-picker__unsure {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.category-picker__chevron {
+  color: var(--accent);
+  font-size: var(--text-lg);
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.category-picker__toggle[aria-expanded='true'] .category-picker__chevron {
+  transform: rotate(90deg);
+}
+
+.category-picker__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.category-picker__panel {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.category-picker__check {
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
+}
+
+.category-picker__choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.category-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.category-choice:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.category-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.category-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--accent);
+}
+
+.category-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.category-choice__label {
+  font-weight: 600;
+}
+
+.category-choice__means,
+.category-picker__note {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.category-picker__note {
+  margin: var(--space-3) 0 0;
+}
+
+.category-picker__status:empty {
+  display: none;
+}
+
+.category-picker__status {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }

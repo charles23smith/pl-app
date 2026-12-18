@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from '../api/client'
 import { saveRow as saveRowApi, setTopSet as setTopSetApi, writeRowToSheet } from '../api/dayExercises'
+import { setExerciseCategory } from '../api/exercises'
 import { setProgramStart } from '../api/programs'
 import { localToday } from '../dates'
-import type { Day, DayExercise } from '../api/types'
+import type { Category, Day, DayExercise } from '../api/types'
 import { findExercise, replaceExercise } from './daySets'
 import type { SetSave } from './rowForm'
 
@@ -166,6 +167,9 @@ export function useToday(onUnauthorized: () => void) {
   const setTopSet = (dayExerciseId: number, topRowId: number | null, topSetNo: number | null) =>
     saveAndReload(() => setTopSetApi(dayExerciseId, topRowId, topSetNo))
 
+  // An exercise's category (#97): the cards' order, the By lift tabs and backdowns follow it.
+  const setCategory = (exerciseId: number, category: Category) => saveAndReload(() => setExerciseCategory(exerciseId, category))
+
   return {
     state,
     reload,
@@ -175,6 +179,7 @@ export function useToday(onUnauthorized: () => void) {
     writeToSheet,
     setStartDate,
     setTopSet,
+    setCategory,
     actionError,
     dismissActionError: () => setActionError(null),
   }

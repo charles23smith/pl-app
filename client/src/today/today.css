@@ -362,6 +362,25 @@
 }
 
 /* A backdown row's weights (#66): "−12% of 180: 157.5 or 160" */
+/* "Check category" (#97): like the backdown line, a short line with its button */
+.exercise-card__check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.exercise-card__check p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.exercise-card__check .link-button {
+  font-size: var(--text-sm);
+}
+
 .exercise-card__backdown-row {
   display: flex;
   flex-wrap: wrap;

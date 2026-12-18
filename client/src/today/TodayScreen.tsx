@@ -10,7 +10,7 @@ import { useToday } from './useToday'
 // onUnauthorized: the session is gone (401), so the app should show the Login screen.
 // onImport: open the Import screen (offered when there's no program yet).
 export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () => void; onImport: () => void }) {
-  const { state, reload, showDay, navigating, saveRow, writeToSheet, setStartDate, setTopSet, actionError, dismissActionError } =
+  const { state, reload, showDay, navigating, saveRow, writeToSheet, setStartDate, setTopSet, setCategory, actionError, dismissActionError } =
     useToday(onUnauthorized)
   // Only the id is stored; the row itself is looked up fresh, so the sheet never shows stale data.
   const [openRowId, setOpenRowId] = useState<number | null>(null)
@@ -45,6 +45,7 @@ export function TodayScreen({ onUnauthorized, onImport }: { onUnauthorized: () =
           dayRows={state.status === 'ready' ? state.day.exercises : []}
           focusTopSet={atTopSet}
           onSetTopSet={(topRowId, topSetNo) => setTopSet(open.dayExerciseId, topRowId, topSetNo)}
+          onSetCategory={(category) => setCategory(open.exerciseId, category)}
           onClose={() => openRow(null)}
           onSave={(sets, notes) => {
             openRow(null) // close at once: the row already shows the new values (optimistic)

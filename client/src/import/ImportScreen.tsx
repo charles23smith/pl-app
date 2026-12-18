@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ApiError } from '../api/client'
-import type { Category } from '../api/types'
 import { GOOGLE_SIGN_IN_URL } from '../auth/googleSignIn'
 import { PRIVACY_URL } from '../onboarding/onboarding'
 import { TemplateHelp } from '../onboarding/TemplateHelp'
@@ -23,7 +22,7 @@ type ImportState =
   | { status: 'idle' }
   | { status: 'busy'; message: string }
   | ({ status: 'chosen' } & Chosen)
-  | ({ status: 'preview'; preview: ProgramPreview; categories: Record<string, Category | null>; startsOn: string } & Chosen)
+  | ({ status: 'preview'; preview: ProgramPreview; startsOn: string } & Chosen)
   // unreadable: the server couldn't read a program in the sheet (422), so the template is offered (#81)
   | { status: 'error'; message: string; needsGoogle: boolean; unreadable: boolean; retry: () => void; back: Chosen | null }
 
@@ -69,21 +68,17 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
     try {
       setState({ status: 'busy', message: `Reading “${tab?.title ?? 'the block'}”…` })
       const preview = await getPreview(sheet.id, tabId)
-      // Start from the guesses; null (a competition lift that doesn't say which) has to be chosen.
-      const categories = Object.fromEntries(preview.exercises.map((e) => [e.name, e.category]))
-      setState({ status: 'preview', sheet, tabId, preview, categories, startsOn: preview.calendar.startsOn ?? '' })
+      setState({ status: 'preview', sheet, tabId, preview, startsOn: preview.calendar.startsOn ?? '' })
     } catch (err) {
       fail(err, () => previewBlock({ sheet, tabId }), { sheet, tabId })
     }
   }
 
   async function save(current: Extract<ImportState, { status: 'preview' }>) {
-    const { sheet, tabId, preview, categories, startsOn } = current
-    // Every exercise has a category by now (the button is disabled until then).
-    const chosen = Object.fromEntries(Object.entries(categories).filter((e): e is [string, Category] => e[1] !== null))
+    const { sheet, tabId, preview, startsOn } = current
     try {
       setState({ status: 'busy', message: `Importing “${preview.tab.title}”…` })
-      await importBlock(sheet.id, tabId, chosen, preview.calendar.startWeekday ? startsOn : null)
+      await importBlock(sheet.id, tabId, preview.calendar.startWeekday ? startsOn : null)
       onImported()
     } catch (err) {
       // "Back" returns to the block choice; Try again re-reads and saves with the same choices.
@@ -197,10 +192,6 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       {state.status === 'preview' && (
         <ImportPreview
           preview={state.preview}
-          categories={state.categories}
-          onCategoryChange={(name, category) =>
-            setState({ ...state, categories: { ...state.categories, [name]: category } })
-          }
           startsOn={state.startsOn}
           onStartsOnChange={(startsOn) => setState({ ...state, startsOn })}
           onImport={() => save(state)}

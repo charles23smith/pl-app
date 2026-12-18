@@ -54,8 +54,12 @@ export function isAsPrescribed(rpe: string, sets: WorkoutSet[]): boolean {
 }
 
 // Starting values: what's logged already. Opens in 'each' mode when the sets differ (different weights,
-// or only some done), so nothing logged is hidden or flattened.
+// or only some done), so nothing logged is hidden or flattened. With nothing logged, the coach's weight
+// when the sheet gives one ("110kg", #64), so the weight box starts at it.
 export function initialRowFields(sets: WorkoutSet[]): RowFields {
+  if (sets.every((s) => weightOf(s) === '') && sets.some((s) => s.targetWeight !== null)) {
+    sets = sets.map((s) => (s.targetWeight === null ? s : { ...s, weight: s.targetWeight }))
+  }
   const weights = sets.map(weightOf).filter((w) => w !== '')
   const differ = new Set(weights).size > 1
   const partlyDone = sets.some((s) => s.completed) && sets.some((s) => !s.completed)

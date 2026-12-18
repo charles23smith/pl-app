@@ -258,6 +258,15 @@ function ExerciseCard({
         <span className={`chip chip--${exercise.category}`}>{exercise.category}</span>
       </div>
       {exercise.coachNote && <p className="exercise-card__coach-note">{exercise.coachNote}</p>}
+      {/* Imported as an accessory for want of a guess (#97): the logging sheet opens on the choice */}
+      {exercise.categoryUnsure && (
+        <div className="exercise-card__check">
+          <p>The name doesn’t say which lift.</p>
+          <button type="button" className="link-button" onClick={() => onSelectRow(exercise.dayExerciseId)}>
+            Check category
+          </button>
+        </div>
+      )}
       {exercise.backdown && (
         <div className="exercise-card__backdown-row">
           <p className="exercise-card__backdown">{backdownView(exercise, dayRows)!.line}</p>

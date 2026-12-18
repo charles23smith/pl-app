@@ -15,10 +15,11 @@ export function isWeightText(text: string): boolean {
 // A Weight cell that isn't numbers, as one text per set. "stack 10/stack 12" on 2 sets: one part each;
 // "200 last set": the same text on every set. null when it can't be kept that way (a "/" that doesn't split
 // into exactly one part per set, or text over 60 characters): it's then kept as a note, as before #84.
-export function weightTextsPerSet(cell: string, sets: number): string[] | null {
+// separator: "," for a stacked tab (#64), whose sets are separated by commas ("stack 10, stack 12").
+export function weightTextsPerSet(cell: string, sets: number, separator: "/" | "," = "/"): string[] | null {
   const text = cell.trim();
-  if (text.includes("/")) {
-    const parts = text.split("/").map((p) => p.trim());
+  if (text.includes(separator)) {
+    const parts = text.split(separator).map((p) => p.trim());
     return parts.length === sets && parts.every(isWeightText) ? parts : null;
   }
   return isWeightText(text) ? Array<string>(sets).fill(text) : null;

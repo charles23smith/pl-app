@@ -65,6 +65,9 @@ export const exercises = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     category: categoryEnum("category").notNull(),
+    // The category is a fallback, not a guess (#97): the name says "competition" but not which lift, so it was
+    // imported as an accessory. The app asks to check it, until the category is chosen in the logging sheet.
+    categoryUnsure: boolean("category_unsure").notNull().default(false),
     // null = use the category increment from `progression`
     incrementOverride: numeric("increment_override", { precision: 5, scale: 2, mode: "number" }),
   },
@@ -113,8 +116,14 @@ export const programs = pgTable(
     // The date of Week 1's first day (#73); every other day's date follows from its weekday. Null: not set
     // yet (blocks imported before #73), or a block whose days don't name weekdays.
     startsOn: date("starts_on", { mode: "string" }),
+    // Between sets when a row is written back to the sheet (#64): "225/245/245" in the side-by-side sheets,
+    // "110, 112.5, 112.5" in the stacked ones, as their instructions ask.
+    setSeparator: text("set_separator").notNull().default("/"),
   },
-  (t) => [index("programs_user_id_idx").on(t.userId)],
+  (t) => [
+    index("programs_user_id_idx").on(t.userId),
+    check("programs_set_separator_check", sql`${t.setSeparator} in ('/', ', ')`),
+  ],
 );
 
 export const programDays = pgTable(
@@ -191,6 +200,9 @@ export const sets = pgTable(
     targetRpe: numeric("target_rpe", { precision: 3, scale: 1, mode: "number" }), // range: up to target_rpe_max
     targetRpeMax: numeric("target_rpe_max", { precision: 3, scale: 1, mode: "number" }),
     targetPct: numeric("target_pct", { precision: 5, scale: 2, mode: "number" }),
+    // The coach's weight in kg, when the sheet gives one ("110kg" in a stacked tab, #64): the logging sheet
+    // starts at it.
+    targetWeight: numeric("target_weight", { precision: 6, scale: 2, mode: "number" }),
     weight: numeric("weight", { precision: 6, scale: 2, mode: "number" }),
     // An accessory's weight written as text (#84): "1 100 plate and 2 hundreds", "stack 12". Kept exactly as
     // typed and written to the sheet as is. A set has a weight or a weight text, never both. No "/": that
@@ -207,6 +219,7 @@ export const sets = pgTable(
     unique("sets_day_exercise_set_no_unique").on(t.dayExerciseId, t.setNo),
     check("sets_set_no_check", sql`${t.setNo} >= 1`),
     check("sets_weight_check", sql`${t.weight} >= 0`),
+    check("sets_target_weight_check", sql`${t.targetWeight} >= 0`),
     check(
       "sets_weight_text_check",
       sql`${t.weightText} is null or (char_length(${t.weightText}) between 1 and 60 and strpos(${t.weightText}, '/') = 0 and ${t.weight} is null)`,
@@ -235,6 +248,9 @@ export const sheetRows = pgTable("sheet_rows", {
   nameText: text("name_text").notNull(),
   prescribedCell: text("prescribed_cell").notNull(),
   prescribedText: text("prescribed_text").notNull(),
+  // A stacked tab's second prescription cell, "Weight in KG" (#64): checked too. null in side-by-side tabs.
+  loadCell: text("load_cell"),
+  loadText: text("load_text"),
   // Written by the app.
   weightCell: text("weight_cell").notNull(),
   weightText: text("weight_text").notNull(),
@@ -242,7 +258,8 @@ export const sheetRows = pgTable("sheet_rows", {
   rpeCell: text("rpe_cell").notNull(),
   rpeText: text("rpe_text").notNull(),
   rpeWritten: boolean("rpe_written").notNull().default(false),
-  notesCell: text("notes_cell").notNull(),
-  notesText: text("notes_text").notNull(),
+  // null: the tab has no Notes column (#64), so notes stay in the app.
+  notesCell: text("notes_cell"),
+  notesText: text("notes_text"),
   notesWritten: boolean("notes_written").notNull().default(false),
 });
