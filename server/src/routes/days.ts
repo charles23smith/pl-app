@@ -167,7 +167,7 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
       loggedText: dayExercises.loggedText,
       topRowId: dayExercises.topRowId,
       topSetNo: dayExercises.topSetNo,
-      exercise: { id: exercises.id, name: exercises.name, category: exercises.category },
+      exercise: { id: exercises.id, name: exercises.name, category: exercises.category, categoryUnsure: exercises.categoryUnsure },
       set: setColumns,
       sheet: {
         weightText: sheetRows.weightText,
@@ -207,7 +207,7 @@ type Row = {
   loggedText: string | null;
   topRowId: number | null;
   topSetNo: number | null;
-  exercise: { id: number; name: string; category: string };
+  exercise: { id: number; name: string; category: string; categoryUnsure: boolean };
   set: SetRow | null;
   // The row's cells in the coach's sheet as the app last knew them (#56); null if it isn't from a sheet.
   sheet: {
@@ -228,6 +228,7 @@ function toDayResponse(rows: Row[]) {
     exerciseId: number;
     name: string;
     category: string;
+    categoryUnsure: boolean;
     position: number;
     coachNote: string | null;
     notes: string | null;
@@ -246,6 +247,7 @@ function toDayResponse(rows: Row[]) {
         exerciseId: row.exercise.id,
         name: row.exercise.name,
         category: row.exercise.category,
+        categoryUnsure: row.exercise.categoryUnsure,
         position: row.position,
         coachNote: row.coachNote,
         notes: row.notes,
