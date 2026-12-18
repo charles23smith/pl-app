@@ -22,7 +22,10 @@ setsRouter.patch("/:id", async (req, res) => {
 
   // Only fields present in the body change. undefined = leave alone, null = clear.
   const changes: PgUpdateSetSource<typeof sets> = {};
-  if (body.weight !== undefined) changes.weight = body.weight;
+  if (body.weight !== undefined) {
+    changes.weight = body.weight;
+    changes.weightText = null; // a number replaces an accessory's weight text (#84)
+  }
   if (body.reps !== undefined) changes.reps = body.reps;
   if (body.rpe !== undefined) {
     changes.rpe = body.rpe;

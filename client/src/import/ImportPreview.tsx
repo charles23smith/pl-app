@@ -1,6 +1,7 @@
 import type { Category } from '../api/types'
 import { WEIGHT_UNIT } from '../today/format'
 import type { PreviewExerciseRow, PreviewWeek, ProgramPreview } from './importApi'
+import { problemsToCheck } from './problems'
 
 const CATEGORIES: Category[] = ['squat', 'bench', 'deadlift', 'accessory']
 
@@ -22,6 +23,7 @@ export function ImportPreview({ preview, categories, onCategoryChange, startsOn,
   const startWeekday = preview.calendar.startWeekday
   const startProblem = startWeekday !== null && startsOn === '' ? 'Choose the date Week 1 starts.' : null
   const blocked = unchosen > 0 || startProblem !== null
+  const problems = problemsToCheck(preview, categories) // an accessory's weight in words isn't one (#84)
 
   return (
     <div className="preview">
@@ -68,11 +70,11 @@ export function ImportPreview({ preview, categories, onCategoryChange, startsOn,
         ))}
       </section>
 
-      {preview.problems.length > 0 && (
+      {problems.length > 0 && (
         <section className="preview__card preview__card--warning" aria-labelledby="preview-problems">
-          <h2 id="preview-problems">Check {count(preview.problems.length, 'cell')}</h2>
+          <h2 id="preview-problems">Check {count(problems.length, 'cell')}</h2>
           <ul className="preview__problems">
-            {preview.problems.map((p) => (
+            {problems.map((p) => (
               <li key={`${p.cell}-${p.message}`}>
                 <span className="preview__cell">{p.cell}</span> <span className="preview__muted">{p.where}</span>
                 <br />
@@ -202,13 +204,14 @@ function ExerciseLine({ exercise }: { exercise: PreviewExerciseRow }) {
     .map((s) => s.prescription)
   const doneSets = exercise.sets.filter((s) => s.done)
   const weights = doneSets.map((s) => s.weight).filter((w): w is number => w !== null)
+  const texts = [...(exercise.weightText === null ? [] : [exercise.weightText]), ...exercise.loggedText] // as written (#84)
   const logged =
     doneSets.length === 0
       ? null
       : weights.length > 0
         ? `${weights.join(', ')} ${WEIGHT_UNIT}`
-        : exercise.loggedText.length > 0
-          ? exercise.loggedText.join('; ')
+        : texts.length > 0
+          ? texts.join('; ')
           : 'done'
   return (
     <li className="preview__line">

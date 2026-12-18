@@ -192,6 +192,10 @@ export const sets = pgTable(
     targetRpeMax: numeric("target_rpe_max", { precision: 3, scale: 1, mode: "number" }),
     targetPct: numeric("target_pct", { precision: 5, scale: 2, mode: "number" }),
     weight: numeric("weight", { precision: 6, scale: 2, mode: "number" }),
+    // An accessory's weight written as text (#84): "1 100 plate and 2 hundreds", "stack 12". Kept exactly as
+    // typed and written to the sheet as is. A set has a weight or a weight text, never both. No "/": that
+    // separates sets in the sheet's Weight cell.
+    weightText: text("weight_text"),
     reps: integer("reps"),
     rpe: numeric("rpe", { precision: 3, scale: 1, mode: "number" }),
     // A range logged as one ("7-8", #63): rpe 7, rpe_max 8. null for a single RPE.
@@ -203,6 +207,10 @@ export const sets = pgTable(
     unique("sets_day_exercise_set_no_unique").on(t.dayExerciseId, t.setNo),
     check("sets_set_no_check", sql`${t.setNo} >= 1`),
     check("sets_weight_check", sql`${t.weight} >= 0`),
+    check(
+      "sets_weight_text_check",
+      sql`${t.weightText} is null or (char_length(${t.weightText}) between 1 and 60 and strpos(${t.weightText}, '/') = 0 and ${t.weight} is null)`,
+    ),
     check("sets_reps_check", sql`${t.reps} >= 0`),
     check("sets_rpe_check", sql`${t.rpe} between 1 and 10`),
     check("sets_rpe_max_check", sql`${t.rpeMax} is null or (${t.rpe} is not null and ${t.rpeMax} > ${t.rpe} and ${t.rpeMax} <= 10)`),

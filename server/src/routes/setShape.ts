@@ -13,6 +13,7 @@ export const setColumns = {
   targetRpeMax: sets.targetRpeMax,
   targetPct: sets.targetPct,
   weight: sets.weight,
+  weightText: sets.weightText, // an accessory's weight as text (#84); weight is null then
   reps: sets.reps,
   rpe: sets.rpe,
   rpeMax: sets.rpeMax,
@@ -30,6 +31,7 @@ export type SetRow = Pick<
   | "targetRpeMax"
   | "targetPct"
   | "weight"
+  | "weightText"
   | "reps"
   | "rpe"
   | "rpeMax"

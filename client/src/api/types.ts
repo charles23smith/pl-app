@@ -12,6 +12,7 @@ export type WorkoutSet = {
   targetRpeMax: number | null;
   targetPct: number | null;
   weight: number | null;
+  weightText: string | null; // an accessory's weight written as text, "stack 12" (#84); weight is null then
   reps: number | null;
   rpe: number | null;
   rpeMax: number | null; // a range logged as one, "7-8": rpe 7, rpeMax 8 (#63)

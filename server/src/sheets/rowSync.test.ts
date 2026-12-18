@@ -39,6 +39,21 @@ describe("desiredTexts: the row in the sheet's style", () => {
     expect(desiredTexts([done(130), done(130), notDone()], null).weight).toBe("130/130");
   });
 
+  it("an accessory's weight as text, exactly as typed (#84)", () => {
+    const text = (weightText: string, completed = true): LoggedSet => ({ weight: null, weightText, rpe: 8, completed });
+    expect(desiredTexts([text("1 100 plate and 2 hundreds"), text("1 100 plate and 2 hundreds")], null).weight).toBe(
+      "1 100 plate and 2 hundreds",
+    );
+    expect(desiredTexts([text("stack 10"), text("stack 12")], null).weight).toBe("stack 10/stack 12");
+    expect(desiredTexts([done(40), text("stack 12")], null).weight).toBe("40/stack 12");
+    expect(desiredTexts([text("stack 12"), text("stack 12", false)], null).weight).toBe("stack 12"); // 1 of 2 done
+  });
+
+  it("text that's already in the sheet isn't written again (#84)", () => {
+    expect(sameCell("weight", "stack 12", " stack 12 ", 3)).toBe(true);
+    expect(sameCell("weight", "stack 12", "stack 10", 3)).toBe(false);
+  });
+
   it("nothing done → empty cells", () => {
     expect(desiredTexts([notDone(130), notDone()], null)).toEqual({ weight: "", rpe: "", notes: "" });
   });

@@ -39,15 +39,17 @@ function range(low: number | null, high: number | null): string | null {
   return high !== null && high !== low ? `${low}–${high}` : `${low}`
 }
 
-// What was logged, written like the sheet's Weight and RPE cells: "130 kg", "225/245/245 kg @ 8".
+// What was logged, written like the sheet's Weight and RPE cells: "130 kg", "225/245/245 kg @ 8". An
+// accessory's weight as text is shown as typed, without "kg": "stack 12 @ 8" (#84).
 // Reps are shown when they differ from the target, or when there's no weight (bodyweight: "× 10").
 // null when nothing is logged.
 export function formatRowLogged(sets: WorkoutSet[]): string | null {
-  const weights = perSet(sets.map((s) => s.weight))
+  const weights = perSet(sets.map((s) => s.weightText ?? s.weight))
+  const unit = sets.some((s) => s.weightText !== null) ? '' : ` ${WEIGHT_UNIT}`
   const repsDiffer = sets.some((s) => s.reps !== null && s.reps !== s.targetReps)
   const reps = repsDiffer || weights === null ? perSet(sets.map((s) => s.reps)) : null
   const rpe = perSet(sets.map((s) => (s.rpe === null ? null : s.rpeMax ? `${s.rpe}–${s.rpeMax}` : s.rpe))) // "7–8" as logged (#63)
-  const parts = [weights && `${weights} ${WEIGHT_UNIT}`, reps && `× ${reps}`, rpe && `@ ${rpe}`].filter(Boolean)
+  const parts = [weights && `${weights}${unit}`, reps && `× ${reps}`, rpe && `@ ${rpe}`].filter(Boolean)
   return parts.length > 0 ? parts.join(' ') : null
 }
 

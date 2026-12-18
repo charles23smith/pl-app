@@ -15,6 +15,7 @@ const set = (over: Partial<WorkoutSet> = {}): WorkoutSet => ({
   targetRpeMax: null,
   targetPct: null,
   weight: null,
+  weightText: null,
   reps: null,
   rpe: null,
   rpeMax: null,
@@ -164,7 +165,7 @@ describe('parseRowForm', () => {
 
   it('one weight: every set gets it and is done', () => {
     const r = parseRowForm(same(), row, true)
-    expect(r).toEqual({ ok: true, sets: row.map((s) => ({ id: s.id, weight: 130, reps: 5, rpe: 8, rpeMax: null, completed: true })) })
+    expect(r).toEqual({ ok: true, sets: row.map((s) => ({ id: s.id, weight: 130, weightText: null, reps: 5, rpe: 8, rpeMax: null, completed: true })) })
   })
 
   it('one empty weight still marks the row done (a bodyweight exercise)', () => {
@@ -177,9 +178,9 @@ describe('parseRowForm', () => {
     expect(r).toEqual({
       ok: true,
       sets: [
-        { id: row[0].id, weight: 225, reps: 5, rpe: 8, rpeMax: null, completed: true },
-        { id: row[1].id, weight: 245, reps: 5, rpe: 8, rpeMax: null, completed: true },
-        { id: row[2].id, weight: null, reps: null, rpe: null, rpeMax: null, completed: false },
+        { id: row[0].id, weight: 225, weightText: null, reps: 5, rpe: 8, rpeMax: null, completed: true },
+        { id: row[1].id, weight: 245, weightText: null, reps: 5, rpe: 8, rpeMax: null, completed: true },
+        { id: row[2].id, weight: null, weightText: null, reps: null, rpe: null, rpeMax: null, completed: false },
       ],
     })
   })
@@ -230,5 +231,66 @@ describe('parseRowForm', () => {
   it('accepts a comma as the decimal point', () => {
     const r = parseRowForm(same({ weight: '142,5' }), row, true)
     expect(r.ok && r.sets[0].weight).toBe(142.5)
+  })
+})
+
+describe("an accessory's weight as text (#84)", () => {
+  const row = sets(2, { targetReps: 10 })
+  const same = (weight: string): RowFields => ({ mode: 'same', weight, weights: [], reps: '10', rpe: '8' })
+  const each = (weights: string[]): RowFields => ({ mode: 'each', weight: '', weights, reps: '10', rpe: '8' })
+  const weights = (fields: RowFields, allowText = true) => {
+    const r = parseRowForm(fields, row, true, allowText)
+    return r.ok ? r.sets.map((s) => [s.weight, s.weightText]) : r.error
+  }
+
+  it('text is kept exactly as typed (trimmed), on every set', () => {
+    expect(weights(same(' 1 100 plate and 2 hundreds '))).toEqual([
+      [null, '1 100 plate and 2 hundreds'],
+      [null, '1 100 plate and 2 hundreds'],
+    ])
+  })
+
+  it('a number is still a number', () => {
+    expect(weights(same('40'))).toEqual([
+      [40, null],
+      [40, null],
+    ])
+    expect(weights(same('42,5'))).toEqual([
+      [42.5, null],
+      [42.5, null],
+    ])
+    expect(weights(same('2500'))).toBe('Weight must be 0–2000 kg, in steps of 0.5.') // a number, so the number rules apply
+  })
+
+  it('per set, text in each box', () => {
+    expect(weights(each(['stack 10', 'stack 12']))).toEqual([
+      [null, 'stack 10'],
+      [null, 'stack 12'],
+    ])
+    expect(weights(each(['40', 'stack 12']))).toEqual([
+      [40, null],
+      [null, 'stack 12'],
+    ])
+  })
+
+  it('no "/", and at most 60 characters', () => {
+    expect(weights(same('stack 10/12'))).toMatch(/can’t contain “\/”/)
+    expect(weights(each(['stack 10', 'x'.repeat(61)]))).toBe('Set 2: Weight text must be at most 60 characters.')
+    expect(weights(same('x'.repeat(60)))).not.toBeTypeOf('string')
+  })
+
+  it('main lifts still need a number', () => {
+    expect(weights(same('stack 12'), false)).toBe('Weight must be 0–2000 kg, in steps of 0.5.')
+  })
+
+  it('the sheet opens with the text in the box, per set when they differ', () => {
+    expect(initialRowFields(sets(2, { weightText: 'stack 12', completed: true }))).toMatchObject({ mode: 'same', weight: 'stack 12' })
+    const row = [set({ weightText: 'stack 10', completed: true }), set({ weightText: 'stack 12', completed: true })]
+    expect(initialRowFields(row)).toMatchObject({ mode: 'each', weights: ['stack 10', 'stack 12'] })
+  })
+
+  it('the card shows the text as typed, without "kg"', () => {
+    expect(formatRowLogged(sets(2, { weightText: 'stack 12', reps: 5, rpe: 8, completed: true }))).toBe('stack 12 @ 8')
+    expect(formatRowLogged([set({ weight: 40, reps: 5 }), set({ weightText: 'stack 12', reps: 5 })])).toBe('40/stack 12')
   })
 })

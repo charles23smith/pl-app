@@ -8,6 +8,7 @@ import {
   withoutBrackets,
 } from "./prescription.js";
 import { WEEKDAY, WEEKDAYS, weekdayOf } from "./weekdays.js";
+import { weightTextsPerSet } from "./weightText.js";
 
 // Turns one tab of the coach's sheet (one training block) into weeks → days → exercises → sets.
 // Pure: cell values in, program and problems out. Nothing is saved here.
@@ -30,6 +31,9 @@ export type ImportedSet = {
   rpeMax: number | null;
   done: boolean;
   weight: number | null;
+  // This set's part of a Weight cell that isn't numbers ("stack 12", #84). Saved as the set's weight if
+  // the exercise is an accessory; the parser doesn't know categories, the preview decides them.
+  weightText: string | null;
   rpe: number | null;
   loggedRpeMax: number | null; // a logged range, "6-6.5": rpe 6, loggedRpeMax 6.5 (#63)
   cell: string; // the row's Weight cell, e.g. "C14": where results are written back later
@@ -45,6 +49,9 @@ export type ImportedExercise = {
   note: string | null; // the bracketed part: "Make it squatty"
   comments: string[]; // the Notes column, as written
   loggedText: string[]; // logged cells that couldn't be read as numbers, kept as written
+  // A Weight cell that isn't numbers but can be kept as each set's weight (#84): split into the sets'
+  // weightText. For an accessory that's its weight; for a main lift it's kept as loggedText, as before.
+  weightText: string | null;
   sets: ImportedSet[];
   sheetRow: SheetRow;
 };
@@ -56,7 +63,9 @@ export type ImportedDay = { day: number; position: number; name: string; note: s
 // skips altogether, e.g. Friday between Thursday and Saturday (#69: added, `listed: false`).
 export type RestDay = { position: number; name: string; note: string | null; listed: boolean };
 export type ImportedWeek = { week: number; label: string; cell: string; days: ImportedDay[]; restDays: RestDay[] };
-export type SheetProblem = { cell: string; where: string; message: string };
+// textWeightFor: the exercise whose Weight cell this is, when the text can be kept as its weight (#84): the
+// problem goes away if that exercise is an accessory.
+export type SheetProblem = { cell: string; where: string; message: string; textWeightFor?: string };
 export type ParsedProgram = {
   weeks: ImportedWeek[];
   skipped: { label: string; cell: string }[]; // blocks marked "Ignore this week"
@@ -318,13 +327,23 @@ function withSkippedDaysAsRest(weeks: DraftWeek[]): DraftWeek[] {
 function toExercises(day: DraftDay, state: "past" | "current" | "future", problems: SheetProblem[]): ImportedExercise[] {
   const exercises: ImportedExercise[] = [];
   for (const row of day.rows) {
-    const exercise: ImportedExercise = { name: row.name, note: row.note, comments: [], loggedText: [], sets: [], sheetRow: row.sheetRow };
+    const exercise: ImportedExercise = {
+      name: row.name,
+      note: row.note,
+      comments: [],
+      loggedText: [],
+      weightText: null,
+      sets: [],
+      sheetRow: row.sheetRow,
+    };
     exercises.push(exercise);
     if (row.comment) exercise.comments.push(row.comment);
 
     const done = state === "past" || (state === "current" && row.hasLog);
     const count = row.prescription.sets;
-    const weights = done ? readLogged(parseLoggedWeights(row.weightText, count), row, "weight", day, problems, exercise) : [];
+    const weightLog = done ? parseLoggedWeights(row.weightText, count) : null;
+    const texts = weightLog?.kind === "unreadable" ? weightTextsPerSet(row.weightText, count) : null; // #84
+    const weights = weightLog ? readLogged(weightLog, row, "weight", day, problems, exercise, texts !== null) : [];
     const rpes = done ? readLogged(parseLoggedRpe(row.rpeText, count), row, "rpe", day, problems, exercise) : [];
     const rpeRange = done ? loggedRpeRange(row.rpeText) : null; // kept as a range, not as its higher end (#63)
 
@@ -338,6 +357,7 @@ function toExercises(day: DraftDay, state: "past" | "current" | "future", proble
         rpeMax: row.prescription.rpeMax,
         done,
         weight: weights[i] ?? null,
+        weightText: texts?.[i] ?? null,
         rpe: rpeRange ? rpeRange[0] : (rpes[i] ?? null),
         loggedRpeMax: rpeRange ? rpeRange[1] : null,
         cell: row.weightCell,
@@ -348,6 +368,8 @@ function toExercises(day: DraftDay, state: "past" | "current" | "future", proble
 }
 
 // The logged values per set; text that isn't numbers is kept on the exercise and reported.
+// asText (#84): the Weight cell can be each set's weight as text, if the exercise turns out to be an
+// accessory. It's still reported: the preview hides the problem once the exercise is an accessory.
 function readLogged(
   logged: Logged,
   row: Row,
@@ -355,15 +377,18 @@ function readLogged(
   day: DraftDay,
   problems: SheetProblem[],
   exercise: ImportedExercise,
+  asText = false,
 ): (number | null)[] {
   if (logged.kind === "values") return logged.values;
   if (logged.kind === "unreadable") {
     const text = column === "weight" ? row.weightText : row.rpeText;
-    exercise.loggedText.push(text);
+    if (asText) exercise.weightText = text;
+    else exercise.loggedText.push(text);
     problems.push({
       cell: column === "weight" ? row.weightCell : row.rpeCell,
       where: day.where,
       message: `"${row.name}": "${text}" isn't ${column === "weight" ? "a weight per set" : "an RPE"}. The sets are imported as done, with the text kept as a note.`,
+      ...(asText && { textWeightFor: row.name }),
     });
   }
   return [];

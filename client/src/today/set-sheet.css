@@ -166,6 +166,16 @@
   font-weight: 600;
 }
 
+/* An accessory's weight as text, "1 100 plate and 2 hundreds" (#84): no −/+, the box takes the row, and the
+   text is smaller so more of it fits. */
+.weight-picker__stepper--text {
+  grid-template-columns: 1fr;
+}
+
+.weight-picker__stepper--text input {
+  font-size: var(--text-xl);
+}
+
 .weight-picker__step {
   min-height: var(--tap-lg);
   border: none;

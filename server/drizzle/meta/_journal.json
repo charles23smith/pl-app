@@ -64,6 +64,13 @@
       "when": 1797405941769,
       "tag": "0008_rpe_range",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797583437075,
+      "tag": "0009_accessory_weight_text",
+      "breakpoints": true
     }
   ]
 }
