@@ -57,6 +57,9 @@ Then, in Safari, Share → **Add to Home Screen**.
 One public HTTPS address for the app, the API and Google sign-in, on Render with a Neon database:
 [docs/deploy.md](docs/deploy.md).
 
+Work is merged into `dev`; the live site is the `prod` branch, released with a PR from `dev` into
+`prod` ([Releasing](docs/deploy.md#releasing)).
+
 ```sh
 npm run build                             # client to client/dist, server to server/dist
 npm run migrate                           # apply new migrations (production runs this on every deploy)
