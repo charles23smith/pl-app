@@ -92,21 +92,29 @@
   line-height: 1.25;
 }
 
+/* The lift label: outlined in its own color, on the card itself, so each lift's color (#79) shows and
+   reads exactly as the color settings measure it */
 .chip {
   flex: none; /* a long exercise name wraps; the chip keeps its shape */
-  padding: var(--space-1) var(--space-2);
+  padding: calc(var(--space-1) - 1px) calc(var(--space-2) - 1px);
+  border: 1px solid currentColor;
   border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--text-muted);
+  color: var(--lift-accessory);
   font-size: var(--text-sm);
   line-height: 1;
   text-transform: capitalize;
 }
 
-.chip--squat,
-.chip--bench,
+.chip--squat {
+  color: var(--lift-squat);
+}
+
+.chip--bench {
+  color: var(--lift-bench);
+}
+
 .chip--deadlift {
-  color: var(--accent);
+  color: var(--lift-deadlift);
 }
 
 /* ---- Set rows ---- */
@@ -192,7 +200,7 @@
 
 .set-row--done .set-row__number {
   background: var(--done);
-  color: var(--bg);
+  color: var(--on-done);
 }
 
 .set-row--done .set-row__logged {
@@ -282,7 +290,7 @@
   display: flex;
   gap: var(--space-1);
   margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--surface-raised);
+  border-bottom: 1px solid var(--border);
 }
 
 .lift-tabs__tab {
@@ -383,7 +391,7 @@
 .notes {
   margin-top: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--surface-raised);
+  border-top: 1px solid var(--border);
 }
 
 .notes__text {
@@ -432,7 +440,7 @@
   width: 100%;
   min-height: var(--tap-lg);
   padding: 0 var(--space-3);
-  border: 1px solid var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
