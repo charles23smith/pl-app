@@ -61,6 +61,7 @@ export async function saveImport(
         keywordMisses: resolved.keywordMisses,
         categoryCorrections: 0, // counted from here on, as categories are changed (#97)
         startsOn,
+        setSeparator: preview.layout === "stacked" ? ", " : "/", // #64
       })
       .returning({ id: programs.id });
 
@@ -114,6 +115,7 @@ export async function saveImport(
         targetRepsMax: set.repsMax,
         targetRpe: set.rpeMin,
         targetRpeMax: set.rpeMax,
+        targetWeight: set.targetWeight,
         rpe: set.rpe,
         rpeMax: set.loggedRpeMax,
         completedAt: set.done ? now : null,
@@ -133,12 +135,14 @@ export async function saveImport(
             nameText: r.name.text,
             prescribedCell: r.prescribed.cell,
             prescribedText: r.prescribed.text,
+            loadCell: r.load?.cell ?? null,
+            loadText: r.load?.text ?? null,
             weightCell: r.weight.cell,
             weightText: r.weight.text,
             rpeCell: r.rpe.cell,
             rpeText: r.rpe.text,
-            notesCell: r.notes.cell,
-            notesText: r.notes.text,
+            notesCell: r.notes?.cell ?? null,
+            notesText: r.notes?.text ?? null,
           };
         }),
       );

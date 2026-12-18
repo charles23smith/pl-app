@@ -239,6 +239,7 @@ describe("exercises and sets", () => {
     expect(exercise(1, 2, "Comp Bench").sheetRow).toEqual({
       name: { cell: "A11", text: "Comp Bench" },
       prescribed: { cell: "B11", text: "2x1@6" },
+      load: null, // only stacked tabs have a Weight in KG cell (#64)
       weight: { cell: "C11", text: "125/110" },
       rpe: { cell: "D11", text: "6-6.5" },
       notes: { cell: "E11", text: "wrist wraps helped" },

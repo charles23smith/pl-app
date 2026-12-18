@@ -11,6 +11,7 @@ export type WorkoutSet = {
   targetRpe: number | null;
   targetRpeMax: number | null;
   targetPct: number | null;
+  targetWeight: number | null; // the coach's weight in kg, when the sheet gives one ("110kg", #64)
   weight: number | null;
   weightText: string | null; // an accessory's weight written as text, "stack 12" (#84); weight is null then
   reps: number | null;

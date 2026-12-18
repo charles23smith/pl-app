@@ -18,7 +18,7 @@ import { backdownOf } from "../domain/backdown.js";
 import { dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
-import { desiredTexts, isPending } from "../sheets/rowSync.js";
+import { columnsOf, desiredTexts, isPending, type SetSeparator } from "../sheets/rowSync.js";
 import { idParam, todayQuery } from "../schemas.js";
 import { type SetRow, setColumns, toSetResponse } from "./setShape.js";
 
@@ -169,6 +169,7 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
       topSetNo: dayExercises.topSetNo,
       exercise: { id: exercises.id, name: exercises.name, category: exercises.category, categoryUnsure: exercises.categoryUnsure },
       set: setColumns,
+      separator: programs.setSeparator,
       sheet: {
         weightText: sheetRows.weightText,
         weightWritten: sheetRows.weightWritten,
@@ -179,6 +180,7 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
       },
     })
     .from(programDays)
+    .innerJoin(programs, eq(programs.id, programDays.programId))
     .innerJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
     .innerJoin(exercises, eq(exercises.id, dayExercises.exerciseId))
     .leftJoin(sets, eq(sets.dayExerciseId, dayExercises.id))
@@ -209,13 +211,14 @@ type Row = {
   topSetNo: number | null;
   exercise: { id: number; name: string; category: string; categoryUnsure: boolean };
   set: SetRow | null;
+  separator: string; // between sets in the sheet: "/" or ", " (#64)
   // The row's cells in the coach's sheet as the app last knew them (#56); null if it isn't from a sheet.
   sheet: {
     weightText: string;
     weightWritten: boolean;
     rpeText: string;
     rpeWritten: boolean;
-    notesText: string;
+    notesText: string | null; // null: the tab has no Notes column (#64)
     notesWritten: boolean;
   } | null;
 };
@@ -275,10 +278,11 @@ function toDayResponse(rows: Row[]) {
         {
           weight: { text: known.weightText, written: known.weightWritten },
           rpe: { text: known.rpeText, written: known.rpeWritten },
-          notes: { text: known.notesText, written: known.notesWritten },
+          notes: { text: known.notesText ?? "", written: known.notesWritten },
         },
-        desiredTexts(exercise.sets, exercise.notes),
+        desiredTexts(exercise.sets, exercise.notes, rows[0].separator as SetSeparator),
         exercise.sets.length,
+        columnsOf(known.notesText !== null),
       ),
     },
   }));

@@ -14,6 +14,7 @@ const set = (over: Partial<WorkoutSet> = {}): WorkoutSet => ({
   targetRpe: null,
   targetRpeMax: null,
   targetPct: null,
+  targetWeight: null,
   weight: null,
   weightText: null,
   reps: null,
@@ -90,6 +91,13 @@ describe('rowProgress', () => {
 describe('initialRowFields', () => {
   it('starts with one weight for every set, and reps at the target', () => {
     expect(initialRowFields(sets(3, { targetReps: 8 }))).toMatchObject({ mode: 'same', weight: '', reps: '8', rpe: '' })
+  })
+
+  it("starts at the coach's weight when the sheet gives one, until something is logged (#64)", () => {
+    expect(initialRowFields(sets(3, { targetWeight: 110 }))).toMatchObject({ mode: 'same', weight: '110' })
+    expect(initialRowFields(sets(2, { targetWeight: 107.5 }))).toMatchObject({ weights: ['107.5', '107.5'] })
+    const started = [set({ targetWeight: 110, weight: 112.5, completed: true }), set({ targetWeight: 110 })]
+    expect(initialRowFields(started)).toMatchObject({ mode: 'each', weights: ['112.5', ''] })
   })
 
   it('shows what was logged with one weight', () => {
