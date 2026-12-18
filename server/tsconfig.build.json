@@ -1,0 +1,11 @@
+{
+  // npm run build: compiles src/ to dist/ for production (node dist/index.js). Tests aren't shipped.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

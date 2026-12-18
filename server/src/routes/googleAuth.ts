@@ -18,7 +18,8 @@ import { encryptToken } from "../auth/tokenCrypto.js";
 // Google's tokens never reach the browser: the app keeps using its own httpOnly `sid` session cookie.
 // Every way out goes back to the app with ?login_error=<reason>, which the login screen explains.
 
-// The browser reaches this server under /api (Vite's proxy strips it), so URLs we hand to Google need it.
+// The browser reaches this server under /api (in dev Vite's proxy strips it; in production the API is
+// mounted there), so URLs we hand to Google need it.
 const API_PREFIX = "/api";
 const CALLBACK_PATH = `${API_PREFIX}/auth/google/callback`;
 
@@ -45,7 +46,9 @@ export function googleAuthRouter(config: GoogleSignInConfig | null) {
       // Opened as http://127.0.0.1:5173 but registered with Google as http://localhost:5173: move to the
       // registered address first, or the state cookie would be set on one host and missing on the other.
       const alias = loopbackAlias(req, config.appOrigins);
-      if (alias) return res.redirect(`${alias}${API_PREFIX}${req.originalUrl}`);
+      // In dev the path arrived without /api (Vite's proxy strips it); in production it still has it.
+      const path = req.originalUrl.startsWith(`${API_PREFIX}/`) ? req.originalUrl : API_PREFIX + req.originalUrl;
+      if (alias) return res.redirect(alias + path);
       return backToApp(res, "google_failed");
     }
 

@@ -1,13 +1,19 @@
 import "dotenv/config"; // loads server/.env into process.env before anything else runs
+import "./productionEnv.js"; // in production, stops here if a setting is missing (imported before anything reads one)
+import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { googleConfigFromEnv } from "./auth/google.js";
 import { checkDatabaseConnection } from "./db/index.js";
+import { createSite } from "./site.js";
 
+const production = process.env.NODE_ENV === "production";
 const port = Number(process.env.PORT ?? 3000);
-// Loopback only: the API is reached through the Vite proxy (or `tailscale serve`), never directly
+// Dev: loopback only. The API is reached through the Vite proxy (or `tailscale serve`), never directly
 // from the network. Without a host, Node listens on every interface, so anyone on the same Wi-Fi
-// could call the API. Override with HOST=0.0.0.0 only when a deployment needs it.
-const host = process.env.HOST ?? "127.0.0.1";
+// could call the API.
+// Production: every interface, because the host's router forwards HTTPS traffic to this port from
+// outside the machine (it could never reach 127.0.0.1). HOST overrides either.
+const host = process.env.HOST ?? (production ? "0.0.0.0" : "127.0.0.1");
 
 // Fail fast: refuse to start if the database is unreachable.
 try {
@@ -26,6 +32,11 @@ console.log(
 );
 if (google && !google.picker) console.log("Sheets import off (no GOOGLE_PICKER_API_KEY / GOOGLE_PROJECT_NUMBER in .env)");
 
-createApp({ google }).listen(port, host, () => {
-  console.log(`Server listening on http://${host}:${port}`);
+// Dev: just the API (Vite serves the app). Production: the built client too, with the API under /api.
+const api = createApp({ google });
+const clientDir = fileURLToPath(new URL("../../client/dist", import.meta.url)); // from src/ and dist/ alike
+const server = production ? createSite(api, clientDir) : api;
+
+server.listen(port, host, () => {
+  console.log(`Server listening on http://${host}:${port}${production ? " (app and /api)" : ""}`);
 });
