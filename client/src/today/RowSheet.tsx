@@ -4,6 +4,7 @@ import { backdownView, type BackdownView, topRowLabel } from './backdown'
 import { formatRowTarget, rowProgress, WEIGHT_UNIT } from './format'
 import { initialRowFields, isAsPrescribed, parseRowForm, prescribedRpe, type RowFields, type SetSave, switchMode } from './rowForm'
 import { stepWeight, WEIGHT_STEP, weightValue } from './setForm'
+import { useSwipeToClose } from './swipeToClose'
 import { useRecentWeights } from './useRecentWeights'
 import './set-sheet.css'
 
@@ -23,6 +24,7 @@ type Props = {
 // for free (better accessibility than a hand-made overlay).
 export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory, focusTopSet = false, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  useSwipeToClose(dialogRef) // a swipe down closes it, like Cancel (#100)
   const { sets } = exercise
   const [fields, setFields] = useState(() => initialRowFields(sets))
   const [notes, setNotes] = useState(exercise.notes ?? '')
@@ -106,15 +108,20 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory
       ref={dialogRef}
       className="set-sheet"
       aria-labelledby="set-sheet-title"
-      onClose={onClose} // fires on Esc, Cancel, or a tap on the backdrop
+      onClose={onClose} // fires on Esc, Cancel, a tap on the backdrop, or a swipe down
       onClick={(e) => {
         if (e.target === dialogRef.current) dialogRef.current.close() // tap outside the sheet
       }}
     >
       <form className="set-sheet__body" onSubmit={handleSubmit} noValidate>
-        <div className="set-sheet__grabber" aria-hidden="true" />
-        <h2 id="set-sheet-title">{exercise.name}</h2>
-        <p className="set-sheet__target">Target: {formatRowTarget(sets)}</p>
+        {/* data-swipe-handle: a swipe down starting here closes the sheet, even when it's scrolled */}
+        <div className="set-sheet__grabber" aria-hidden="true" data-swipe-handle />
+        <h2 id="set-sheet-title" data-swipe-handle>
+          {exercise.name}
+        </h2>
+        <p className="set-sheet__target" data-swipe-handle>
+          Target: {formatRowTarget(sets)}
+        </p>
         <CategoryPicker exercise={exercise} onSetCategory={onSetCategory} />
         {backdown && (
           <BackdownPanel
@@ -325,7 +332,7 @@ function BackdownPanel({
   }
 
   return (
-    <div className="backdown">
+    <div className="backdown" data-saving={saving || undefined}>
       <label htmlFor={selectId} className="backdown__label">
         Top set
       </label>
@@ -414,7 +421,7 @@ function CategoryPicker({ exercise, onSetCategory }: { exercise: DayExercise; on
   }
 
   return (
-    <div className="category-picker">
+    <div className="category-picker" data-saving={saving !== null || undefined}>
       <button
         type="button"
         className="category-picker__toggle"

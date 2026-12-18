@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import '../today/set-sheet.css' // the same bottom sheet as the logging sheet
+import { useSwipeToClose } from '../today/swipeToClose'
 import { canInstall, showInstallOffer, subscribeToInstallOffer } from './installOffer'
 import { INSTALL_FOR, INSTALL_STEPS, installPlatform, type InstallPlatform, isAndroid, isIos, type StepPart } from './onboarding'
 import './onboarding.css'
@@ -59,7 +60,8 @@ export function InstallButton() {
   )
 }
 
-// The steps for this phone, in a bottom sheet. Closes with ✕, Escape, or a tap outside (native <dialog>).
+// The steps for this phone, in a bottom sheet. Closes with ✕, Escape, a tap outside (native <dialog>), or a
+// swipe down (#100).
 function InstallSheet({
   platform,
   canPrompt,
@@ -73,6 +75,7 @@ function InstallSheet({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => dialogRef.current?.showModal(), [])
+  useSwipeToClose(dialogRef)
   const close = () => dialogRef.current?.close()
 
   function installNow() {
@@ -91,8 +94,8 @@ function InstallSheet({
       }}
     >
       <div className="set-sheet__body">
-        <div className="set-sheet__grabber" aria-hidden="true" />
-        <div className="install-sheet__head">
+        <div className="set-sheet__grabber" aria-hidden="true" data-swipe-handle />
+        <div className="install-sheet__head" data-swipe-handle>
           <h2 id="install-sheet-title">Install pl-app</h2>
           <button type="button" className="link-button install-sheet__close" aria-label="Close" onClick={close}>
             ✕
