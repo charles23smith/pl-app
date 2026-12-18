@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installHint, isIos, templateCopyUrl } from './onboarding'
+import { INSTALL_FOR, INSTALL_STEPS, installPlatform, isAndroid, isIos, templateCopyUrl } from './onboarding'
 
 describe('templateCopyUrl (#81)', () => {
   const copy = 'https://docs.google.com/spreadsheets/d/1AbC-d_9/copy'
@@ -36,22 +36,47 @@ describe('isIos', () => {
   })
 })
 
-describe('installHint', () => {
-  const browser = { standalone: false, ios: false, canPrompt: false, dismissed: false }
+describe('isAndroid', () => {
+  it('reads Android from the user agent', () => {
+    expect(isAndroid('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36')).toBe(true)
+    expect(isAndroid('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36')).toBe(false)
+  })
+})
 
-  it('on iPhone, explains Share → Add to Home Screen', () => {
-    expect(installHint({ ...browser, ios: true })).toBe('ios')
+describe('installPlatform (#89)', () => {
+  const browser = { standalone: false, ios: false, android: false, dismissed: false }
+
+  it("iPhone and Android get their own steps; a computer gets no button", () => {
+    expect(installPlatform({ ...browser, ios: true })).toBe('ios')
+    expect(installPlatform({ ...browser, android: true })).toBe('android')
+    expect(installPlatform(browser)).toBeNull()
   })
 
-  it('elsewhere, offers the button only when the browser can install', () => {
-    expect(installHint({ ...browser, canPrompt: true })).toBe('prompt')
-    expect(installHint(browser)).toBeNull()
+  it('nothing once installed, or after "Don\'t show this again"', () => {
+    expect(installPlatform({ ...browser, ios: true, standalone: true })).toBeNull()
+    expect(installPlatform({ ...browser, android: true, standalone: true })).toBeNull()
+    expect(installPlatform({ ...browser, ios: true, dismissed: true })).toBeNull()
+    expect(installPlatform({ ...browser, android: true, dismissed: true })).toBeNull()
   })
 
-  it('shows nothing once installed or dismissed', () => {
-    expect(installHint({ ...browser, ios: true, standalone: true })).toBeNull()
-    expect(installHint({ ...browser, canPrompt: true, standalone: true })).toBeNull()
-    expect(installHint({ ...browser, ios: true, dismissed: true })).toBeNull()
-    expect(installHint({ ...browser, canPrompt: true, dismissed: true })).toBeNull()
+  it('says which device the steps are for', () => {
+    expect(INSTALL_FOR).toEqual({ ios: 'iPhone or iPad, in Safari', android: 'Android, in Chrome' })
+  })
+
+  it('the steps, in order', () => {
+    const text = (steps: (typeof INSTALL_STEPS)['ios']) =>
+      steps.map((s) => s.map((p) => (typeof p === 'string' ? p : 'bold' in p ? p.bold : `[${p.icon}]`)).join(''))
+    expect(text(INSTALL_STEPS.ios)).toEqual([
+      'Tap Share [share] in Safari’s toolbar.',
+      'Tap View More.',
+      'Tap Add to Home Screen, then Add.',
+      'Open pl-app from your Home Screen.',
+    ])
+    expect(text(INSTALL_STEPS.android)).toEqual([
+      'Tap [menu] at the top right of Chrome.',
+      'Tap Add to Home screen.',
+      'Tap Install.',
+      'Open pl-app from your Home screen.',
+    ])
   })
 })
