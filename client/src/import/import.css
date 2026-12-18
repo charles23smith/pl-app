@@ -58,7 +58,7 @@
   width: 100%;
   min-height: var(--tap-lg);
   padding: 0 var(--space-3);
-  border: 1px solid var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
@@ -111,7 +111,7 @@
   width: 100%;
   min-height: var(--tap-lg);
   padding: 0 var(--space-3);
-  border: 1px solid var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
@@ -154,7 +154,7 @@
 
 .preview__problems li {
   padding: var(--space-2) 0;
-  border-top: 1px solid var(--surface-raised);
+  border-top: 1px solid var(--border);
   font-size: var(--text-sm);
 }
 
@@ -171,7 +171,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-2) 0;
-  border-top: 1px solid var(--surface-raised);
+  border-top: 1px solid var(--border);
 }
 
 .preview__exercise-name {
@@ -186,7 +186,7 @@
   flex: 0 0 9.5rem;
   min-height: var(--tap);
   padding: 0 var(--space-2);
-  border: 1px solid var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
@@ -250,7 +250,7 @@
   margin: var(--space-4) calc(-1 * var(--space-4)) 0;
   padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--bg);
-  border-top: 1px solid var(--surface-raised);
+  border-top: 1px solid var(--border);
 }
 
 .preview__footer p {
@@ -258,14 +258,15 @@
 }
 
 /* What the app can see (#81) */
+/* One muted line, "Privacy" at its end (#88) */
 .import__privacy {
   margin: var(--space-4) 0 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
-.import__privacy a {
-  color: var(--accent);
+.import__keep {
+  white-space: nowrap;
 }
 
 /* The template link inside an error: readable text, not the error's red */

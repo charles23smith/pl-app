@@ -1,0 +1,400 @@
+/* ---- Settings (#79) ---- */
+
+.settings h1 {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-2xl);
+}
+
+.settings h2 {
+  margin: var(--space-5) 0 var(--space-1);
+  font-size: var(--text-lg);
+}
+
+.settings h3.settings__group {
+  margin: var(--space-5) 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.settings__back {
+  margin-left: calc(-1 * var(--space-2)); /* the text lines up with the heading */
+}
+
+.settings__muted {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- Palettes: one card each, a radio button, and a preview in the palette's own colors ---- */
+
+.palettes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.palette:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.palette:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.palette input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--accent);
+}
+
+.palette__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.palette__name {
+  font-weight: 600;
+}
+
+.palette__description {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The preview spans both columns, under the name */
+.palette__preview {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.preview__row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.preview__row--done {
+  background: var(--done-bg);
+  color: var(--done);
+  font-weight: 600;
+}
+
+.preview__circle {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--done);
+  color: var(--on-done);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.preview__circle--partly {
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.625rem;
+}
+
+.preview__link {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.preview__error {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.preview__button {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* ---- Custom colors: each row a button that opens its picker ---- */
+
+.color-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.color-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.color-row__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.color-row__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-row__swatch {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.color-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.color-row__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.color-row__label {
+  font-weight: 600;
+}
+
+.color-row__hint {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* "Change ›": says the row can be tapped; the chevron turns down while it's open */
+.color-row__change {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.color-row__chevron {
+  font-size: var(--text-lg);
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.color-row__toggle[aria-expanded='true'] .color-row__chevron {
+  transform: rotate(90deg);
+}
+
+/* Readable whatever the custom colors are: the normal text color, with the ⚠ and the words saying it */
+.color-row__warning {
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.color-row__warning p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.color-row__fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* A suggested fix: its color and what it is */
+.fix {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fix:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fix__swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+}
+
+/* ---- The picker: presets, then any color ---- */
+
+.color-row__panel {
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.color-row__panel-title {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: var(--tap);
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The picked one: a ✓ and a ring in the text color */
+.swatch[aria-pressed='true'] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text);
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.color-row__any {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* The browser's color picker, as a rainbow swatch */
+.color-row__wheel {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+  cursor: pointer;
+}
+
+.color-row__wheel::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-row__wheel::-webkit-color-swatch {
+  border: none;
+  border-radius: calc(var(--radius-sm) - 2px);
+  opacity: 0; /* the rainbow shows instead of the current color, so it reads as "any color" */
+}
+
+.color-row__wheel::-moz-color-swatch {
+  border: none;
+  opacity: 0;
+}
+
+.color-row__wheel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-row__any-label {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.color-row__hex {
+  width: 6.5rem;
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-md); /* 16px: iOS doesn't zoom in on focus */
+}
+
+.color-row__hex:focus {
+  outline: 2px solid var(--accent);
+}
+
+.settings__reset {
+  margin: var(--space-4) 0 0 calc(-1 * var(--space-2));
+}

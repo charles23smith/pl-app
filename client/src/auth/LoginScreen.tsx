@@ -109,9 +109,12 @@ export function LoginScreen({ onLoggedIn, notice }: { onLoggedIn: (user: User) =
           {copy.switchTo}
         </button>
       </p>
-      <p className="login__privacy">
-        <a href={PRIVACY_URL}>What pl-app stores, and what it can see in your Google account</a>
-      </p>
+      {/* A quiet footer (#88): the page says what it's about once it opens */}
+      <footer className="login__privacy">
+        <a className="text-link" href={PRIVACY_URL}>
+          Privacy
+        </a>
+      </footer>
     </main>
   )
 }
