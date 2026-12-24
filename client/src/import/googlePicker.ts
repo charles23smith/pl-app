@@ -59,10 +59,12 @@ function loadPicker(): Promise<PickerNamespace> {
   return loading
 }
 
-// Opens the picker, showing only spreadsheets. Resolves with the chosen file, or null if cancelled.
+// Opens the picker, showing only spreadsheets. Resolves with the chosen file, or null if cancelled; rejects
+// if the picker reports its own failure. (Some failures, like an iPhone's "The API developer key is
+// invalid", only show inside Google's frame: closing it is a cancel.)
 export async function pickSpreadsheet(config: PickerConfig): Promise<PickedFile | null> {
   const picker = await loadPicker()
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const view = new picker.DocsView(picker.ViewId.SPREADSHEETS)
     view.setMode(picker.DocsViewMode.LIST) // names in a list: easier to scan than thumbnails
     new picker.PickerBuilder()
@@ -76,6 +78,9 @@ export async function pickSpreadsheet(config: PickerConfig): Promise<PickedFile 
           resolve({ id: data.docs[0].id, name: data.docs[0].name })
         } else if (data.action === picker.Action.CANCEL) {
           resolve(null)
+        } else if (data.action === 'error') {
+          // The picker's own failure, in words instead of Google's (#71)
+          reject(new Error("Google's file picker didn't work on this device. Choose the spreadsheet once from a computer; after that it opens here."))
         } // other actions ("loaded") are just progress: keep waiting
       })
       .build()
