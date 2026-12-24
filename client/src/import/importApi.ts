@@ -19,6 +19,12 @@ export async function getPickerConfig(): Promise<PickerConfig> {
   return (await apiFetch<PickerConfig>('/sheets/picker'))!
 }
 
+// The spreadsheet of the latest imported block (#71), or null when nothing was imported from a sheet yet.
+// 410: the app can't open it any more (deleted, or access removed).
+export async function getLatestSpreadsheet(): Promise<SpreadsheetInfo | null> {
+  return apiFetch<SpreadsheetInfo>('/sheets/latest')
+}
+
 export async function getSpreadsheet(id: string): Promise<SpreadsheetInfo> {
   return (await apiFetch<SpreadsheetInfo>(`/sheets/${encodeURIComponent(id)}`))!
 }

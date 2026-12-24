@@ -75,6 +75,18 @@
   margin: var(--space-3) 0 0 calc(-1 * var(--space-2));
 }
 
+/* Why the remembered spreadsheet isn't shown (#71), and the iPhone picker hint */
+.import__notice {
+  margin: 0 0 var(--space-4);
+  color: var(--text);
+}
+
+.import__hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 .import__next {
   margin-top: var(--space-4);
 }
