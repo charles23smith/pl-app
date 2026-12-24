@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { type Request, Router } from "express";
 import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
@@ -17,6 +17,9 @@ import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js"
 // Importing the program from Google Sheets (#44). Mounted at /sheets, behind requireAuth.
 //
 //   GET  /sheets/picker → what Google's file picker needs in the browser
+//   GET  /sheets/latest → the spreadsheet of the latest imported block, as GET /sheets/:id gives it (#71):
+//                         Import opens on its tabs, no picker needed. 204: nothing imported from a sheet yet;
+//                         410: the app can't open it any more (deleted, or access removed)
 //   GET  /sheets/:id    → the spreadsheet's name and tabs (one tab per training block), and which tab
 //                         to open on (the newest block)
 //   GET  /sheets/:id/tabs/:tabId/preview → that block parsed into weeks → days → exercises → sets, with
@@ -53,22 +56,55 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
     res.json({ accessToken, apiKey: picker.apiKey, appId: picker.appId });
   });
 
+  // The spreadsheet's name and tabs, for choosing a block.
+  async function spreadsheetInfo(accessToken: string, id: string) {
+    const spreadsheet = await sheets.getSpreadsheet(accessToken, id);
+    const tabs = visibleTabs(spreadsheet.tabs);
+    if (tabs.length === 0) throw new HttpError(422, "That spreadsheet has no tabs to import.");
+    return {
+      id: spreadsheet.id,
+      title: spreadsheet.title,
+      tabs: tabs.map(({ id, title }) => ({ id, title })),
+      defaultTabId: defaultTab(tabs)?.id,
+    };
+  }
+
+  // Google's picker fails on the iPhone ("The API developer key is invalid", "can't access your Google
+  // account": Safari blocks its frame's cookies). It isn't needed for a spreadsheet already imported from:
+  // drive.file keeps access to a picked file (it's how logs are written back), so its tabs are listed
+  // straight away and the picker is only for a new spreadsheet (#71).
+  router.get("/latest", async (req, res) => {
+    const { config } = requirePicker();
+    const user = currentUser(req);
+    const [latest] = await db
+      .select({ spreadsheetId: programs.spreadsheetId })
+      .from(programs)
+      .where(and(eq(programs.userId, user.id), isNotNull(programs.spreadsheetId)))
+      .orderBy(desc(programs.createdAt), desc(programs.id))
+      .limit(1);
+    if (!latest?.spreadsheetId) {
+      res.status(204).end();
+      return;
+    }
+    const accessToken = await googleAccessToken(config, user.id);
+    try {
+      res.json(await spreadsheetInfo(accessToken, latest.spreadsheetId));
+    } catch (err) {
+      // 404 from Sheets: deleted, unshared, or the app's access to it removed. Choosing it again fixes it.
+      if (err instanceof HttpError && err.status === 404) {
+        throw new HttpError(410, "pl-app can't open the spreadsheet you imported from last any more: it was deleted, or its access was removed. Choose it again.");
+      }
+      throw err;
+    }
+  });
+
   router.get("/:spreadsheetId", async (req, res) => {
     const { config } = requirePicker();
     const parsed = params.safeParse(req.params);
     if (!parsed.success) throw new HttpError(400, "That isn't a Google spreadsheet id.");
 
     const accessToken = await googleAccessToken(config, currentUser(req).id);
-    const spreadsheet = await sheets.getSpreadsheet(accessToken, parsed.data.spreadsheetId);
-    const tabs = visibleTabs(spreadsheet.tabs);
-    if (tabs.length === 0) throw new HttpError(422, "That spreadsheet has no tabs to import.");
-
-    res.json({
-      id: spreadsheet.id,
-      title: spreadsheet.title,
-      tabs: tabs.map(({ id, title }) => ({ id, title })),
-      defaultTabId: defaultTab(tabs)?.id,
-    });
+    res.json(await spreadsheetInfo(accessToken, parsed.data.spreadsheetId));
   });
 
   // Reads the chosen tab and parses it. Shared by preview and import: the import reads the sheet again

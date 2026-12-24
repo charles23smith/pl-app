@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { GOOGLE_SIGN_IN_URL } from '../auth/googleSignIn'
-import { PRIVACY_URL } from '../onboarding/onboarding'
+import { isIos, PRIVACY_URL } from '../onboarding/onboarding'
 import { TemplateHelp } from '../onboarding/TemplateHelp'
 import { pickSpreadsheet } from './googlePicker'
 import {
+  getLatestSpreadsheet,
   getPickerConfig,
   getPreview,
   getSpreadsheet,
@@ -19,12 +20,13 @@ import './import.css'
 type Chosen = { sheet: SpreadsheetInfo; tabId: number }
 
 type ImportState =
-  | { status: 'idle' }
+  | { status: 'idle'; notice: string | null } // notice: why the remembered spreadsheet isn't shown (#71)
   | { status: 'busy'; message: string }
   | ({ status: 'chosen' } & Chosen)
   | ({ status: 'preview'; preview: ProgramPreview; startsOn: string } & Chosen)
   // unreadable: the server couldn't read a program in the sheet (422), so the template is offered (#81)
-  | { status: 'error'; message: string; needsGoogle: boolean; unreadable: boolean; retry: () => void; back: Chosen | null }
+  // pick: offer Google's picker too (finding the remembered spreadsheet failed, #71)
+  | { status: 'error'; message: string; needsGoogle: boolean; unreadable: boolean; retry: () => void; back: Chosen | null; pick?: boolean }
 
 type Props = {
   onBack: () => void
@@ -32,11 +34,16 @@ type Props = {
   onUnauthorized: () => void // 401: the app session expired
 }
 
-// Importing (#44): choose the spreadsheet → choose the block (tab, newest first) → preview → import.
-export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
-  const [state, setState] = useState<ImportState>({ status: 'idle' })
+// On the iPhone Google's picker may not open at all (#71): said under "Choose a different spreadsheet".
+const IOS = isIos(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
 
-  function fail(err: unknown, retry: () => void, back: Chosen | null) {
+// Importing (#44): choose the spreadsheet → choose the block (tab, newest first) → preview → import.
+// It opens on the spreadsheet of the latest imported block (#71), so re-importing or importing the next
+// block needs no picker: Google's picker fails on the iPhone. The picker is for a different spreadsheet.
+export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
+  const [state, setState] = useState<ImportState>({ status: 'busy', message: 'Opening your spreadsheet…' })
+
+  function fail(err: unknown, retry: () => void, back: Chosen | null, pick = false) {
     if (err instanceof ApiError && err.status === 401) return onUnauthorized()
     setState({
       status: 'error',
@@ -45,11 +52,30 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       unreadable: err instanceof ApiError && err.status === 422,
       retry,
       back,
+      pick,
     })
   }
 
+  // The remembered spreadsheet: its tabs straight away. None yet → "Choose spreadsheet"; gone (410) → say
+  // so above it.
+  async function openLatest() {
+    try {
+      setState({ status: 'busy', message: 'Opening your spreadsheet…' })
+      const sheet = await getLatestSpreadsheet()
+      setState(sheet ? { status: 'chosen', sheet, tabId: sheet.defaultTabId } : { status: 'idle', notice: null })
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 410) return setState({ status: 'idle', notice: err.message })
+      fail(err, openLatest, null, true)
+    }
+  }
+  useEffect(() => {
+    void openLatest()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
+  }, [])
+
   async function chooseSpreadsheet() {
     const before = state
+    const back = before.status === 'chosen' ? { sheet: before.sheet, tabId: before.tabId } : null // the tabs, if they were up
     try {
       setState({ status: 'busy', message: 'Opening Google Drive…' })
       const file = await pickSpreadsheet(await getPickerConfig())
@@ -59,7 +85,7 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       const sheet = await getSpreadsheet(file.id)
       setState({ status: 'chosen', sheet, tabId: sheet.defaultTabId })
     } catch (err) {
-      fail(err, chooseSpreadsheet, null)
+      fail(err, chooseSpreadsheet, back)
     }
   }
 
@@ -105,11 +131,18 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
       <p className="import__intro">
         {state.status === 'preview'
           ? `From “${state.preview.spreadsheet.title}”. Nothing is saved yet: check it looks right.`
-          : 'Choose the Google Sheets spreadsheet your program is in. Each tab is one training block.'}
+          : state.status === 'chosen'
+            ? 'Each tab is one training block: choose the one to import.'
+            : 'Choose the Google Sheets spreadsheet your program is in. Each tab is one training block.'}
       </p>
 
       {state.status === 'idle' && (
         <>
+          {state.notice && (
+            <p className="import__notice" role="status">
+              {state.notice}
+            </p>
+          )}
           <button type="button" className="button import__primary" onClick={chooseSpreadsheet}>
             Choose spreadsheet
           </button>
@@ -153,6 +186,11 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
               Choose another block
             </button>
           )}
+          {state.pick && (
+            <button type="button" className="link-button import__change" onClick={chooseSpreadsheet}>
+              Choose a spreadsheet
+            </button>
+          )}
           {state.unreadable && <TemplateHelp lead="This layout isn't supported yet. Start from the template:" />}
         </div>
       )}
@@ -186,6 +224,12 @@ export function ImportScreen({ onBack, onImported, onUnauthorized }: Props) {
           <button type="button" className="link-button import__change" onClick={chooseSpreadsheet}>
             Choose a different spreadsheet
           </button>
+          {IOS && (
+            <p className="import__hint">
+              On iPhone, Google’s file picker may not open. A new spreadsheet can be chosen once from a computer; after
+              that it opens here.
+            </p>
+          )}
         </section>
       )}
 
