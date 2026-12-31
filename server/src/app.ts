@@ -8,6 +8,7 @@ import { googleAuthRouter } from "./routes/googleAuth.js";
 import { dayExercisesRouter } from "./routes/dayExercises.js";
 import { daysRouter } from "./routes/days.js";
 import { exercisesRouter } from "./routes/exercises.js";
+import { newWeeksRouter } from "./routes/newWeeks.js";
 import { programsRouter } from "./routes/programs.js";
 import { progressionRouter } from "./routes/progression.js";
 import { setsRouter } from "./routes/sets.js";
@@ -44,6 +45,7 @@ export function createApp({ google = null, sheets = createSheetsApi() }: AppOpti
   app.use("/sets", setsRouter);
   app.use("/day-exercises", dayExercisesRouter({ google, sheets }));
   app.use("/exercises", exercisesRouter);
+  app.use("/programs", newWeeksRouter(google, sheets)); // the coach's new weeks in a block's tab (#108)
   app.use("/programs", programsRouter);
   app.use("/progression", progressionRouter);
   app.use("/sheets", sheetsRouter(google, sheets));

@@ -5,7 +5,9 @@ import { TemplateHelp } from '../onboarding/TemplateHelp'
 import { backdownView } from './backdown'
 import { formatRowLogged, formatRowTarget, rowProgress } from './format'
 import { LiftLayout } from './LiftLayout'
+import { CheckForNewWeeks, NewWeeksBanner } from './NewWeeksBanner'
 import { StartDate } from './StartDate'
+import type { NewWeeks } from './useNewWeeks'
 import type { DayTarget, TodayState } from './useToday'
 import './today.css'
 
@@ -22,11 +24,22 @@ type Props = {
   onDismissActionError: () => void
   today: string // the phone's date, "2026-12-15": that day is marked Today
   onSetStartDate: (startsOn: string) => Promise<string | null> // resolves with why it failed, or null
+  newWeeks: NewWeeks // the coach's new weeks in the block's tab (#108)
 }
 
 type DayActions = Pick<
   Props,
-  'onSelectRow' | 'onChangeTopSet' | 'onWriteToSheet' | 'onShowDay' | 'navigating' | 'actionError' | 'onDismissActionError' | 'today' | 'onSetStartDate'
+  | 'onSelectRow'
+  | 'onChangeTopSet'
+  | 'onWriteToSheet'
+  | 'onShowDay'
+  | 'navigating'
+  | 'actionError'
+  | 'onDismissActionError'
+  | 'today'
+  | 'onSetStartDate'
+  | 'newWeeks'
+  | 'onImport'
 >
 
 // Pure view: given a state, draws it. No fetching here, so every state is easy to preview and test.
@@ -80,7 +93,7 @@ export function TodayView({ state, onRetry, onImport, ...actions }: Props) {
         />
       )
     case 'ready':
-      return <DayView day={state.day} {...actions} />
+      return <DayView day={state.day} onImport={onImport} {...actions} />
   }
 }
 
@@ -105,6 +118,8 @@ function DayView({
   onDismissActionError,
   today,
   onSetStartDate,
+  newWeeks,
+  onImport,
 }: { day: Day } & DayActions) {
   const allSets = day.exercises.flatMap((e) => e.sets)
   const done = allSets.filter((s) => s.completed).length
@@ -143,6 +158,7 @@ function DayView({
           </button>
         </div>
       )}
+      <NewWeeksBanner newWeeks={newWeeks} onImport={onImport} />
       {day.program.startsOn === null && <StartDate program={day.program} today={today} onSave={onSetStartDate} />}
       {day.rest ? (
         <section className="rest-day" aria-label="Rest day">
@@ -165,6 +181,8 @@ function DayView({
         />
       )}
       {day.program.startsOn !== null && <StartDate program={day.program} today={today} onSave={onSetStartDate} />}
+      {/* On the block's last week: the coach may have added the next one (#108) */}
+      {day.program.fromSheet && day.week === day.program.weeks && <CheckForNewWeeks newWeeks={newWeeks} />}
     </main>
   )
 }
