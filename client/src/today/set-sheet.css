@@ -241,6 +241,35 @@
   font-weight: 600;
 }
 
+/* Last week (#109): the line under the weight label, and last week's weight among the chips */
+.weight-picker__last-week {
+  margin: 0 0 var(--space-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-chip--last-week {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--accent);
+  line-height: 1.1;
+}
+
+.weight-chip__tag {
+  color: var(--accent);
+  font-size: 0.75rem; /* 12px: a tag, smaller than the weight */
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.weight-chip[aria-pressed='true'] .weight-chip__tag {
+  color: var(--on-accent);
+}
+
 .weight-chip--new {
   border-style: dashed;
   color: var(--accent);
