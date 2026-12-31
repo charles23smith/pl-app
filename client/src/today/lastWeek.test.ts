@@ -30,9 +30,17 @@ describe('the chips (#109)', () => {
     expect(lastWeekWeights([set(225), set(245), set(245), null])).toEqual([225, 245])
     expect(lastWeekWeights([set(null, { weightText: 'stack 12' })])).toEqual(['stack 12'])
   })
-  it("marks last week's; one missing from the recent ones goes first", () => {
-    expect(chipsWithLastWeek([205, 200, 195], [set(200)])).toEqual({ chips: [205, 200, 195], lastWeek: new Set(['200']) })
+  it("last week's weight is always first and marked (#114): moved there, not shown twice", () => {
+    expect(chipsWithLastWeek([205, 200, 195], [set(200)])).toEqual({ chips: [200, 205, 195], lastWeek: new Set(['200']) })
     expect(chipsWithLastWeek([205, 195], [set(200)])).toEqual({ chips: [200, 205, 195], lastWeek: new Set(['200']) })
+    expect(chipsWithLastWeek([200, 205], [set(200)])?.chips).toEqual([200, 205]) // already first: as it was
+  })
+  it("…different weights per set: each first, once, in set order; the rest keep their order", () => {
+    expect(chipsWithLastWeek([102.5, 100, 97.5], [set(100), set(102.5), null])?.chips).toEqual([100, 102.5, 97.5])
+    expect(chipsWithLastWeek([110, 97.5], [set(102.5), set(100), set(102.5)])?.chips).toEqual([102.5, 100, 110, 97.5])
+  })
+  it("…text weights the same way", () => {
+    expect(chipsWithLastWeek(['stack 10', 'stack 12'], [set(null, { weightText: 'stack 12' })])?.chips).toEqual(['stack 12', 'stack 10'])
     expect(chipsWithLastWeek(['stack 10'], [set(null, { weightText: 'stack 12' })])?.chips).toEqual(['stack 12', 'stack 10'])
   })
   it('nothing last week: the recent ones as they are; still loading: null', () => {

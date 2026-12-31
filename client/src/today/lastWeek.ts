@@ -27,17 +27,18 @@ export function lastWeekLine(sets: Sets): string {
   return `Last week: ${pieces.length > 0 ? pieces.join(' ') : 'done'}`
 }
 
-// Last week's weights, each once (numbers, or an accessory's text).
+// Last week's weights, each once, in set order (numbers, or an accessory's text).
 export function lastWeekWeights(sets: Sets): (number | string)[] {
   const all = sets.flatMap((s): (number | string)[] => (s === null ? [] : s.weightText !== null ? [s.weightText] : s.weight !== null ? [s.weight] : []))
   return [...new Set(all)]
 }
 
-// The chips: last week's weights marked; one that isn't among the recent ones goes first, so it's always one
-// tap away. null while the recent weights load.
+// The chips: last week's weights first and marked, in set order, so the usual starting point is the first one
+// under the thumb (#114); then the other recent weights in their order, without those. null while the recent
+// weights load.
 export function chipsWithLastWeek(recent: (number | string)[] | null, sets: Sets | null): { chips: (number | string)[]; lastWeek: Set<string> } | null {
   if (recent === null) return null
   const last = sets ? lastWeekWeights(sets) : []
-  const missing = last.filter((w) => !recent.some((r) => String(r) === String(w)))
-  return { chips: [...missing, ...recent], lastWeek: new Set(last.map(String)) }
+  const marked = new Set(last.map(String))
+  return { chips: [...last, ...recent.filter((w) => !marked.has(String(w)))], lastWeek: marked }
 }
