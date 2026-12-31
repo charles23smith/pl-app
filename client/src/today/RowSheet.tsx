@@ -2,6 +2,7 @@ import { type ChangeEvent, type FormEvent, type RefObject, useEffect, useId, use
 import type { Category, DayExercise } from '../api/types'
 import { backdownView, type BackdownView, topRowLabel } from './backdown'
 import { formatRowTarget, rowProgress, WEIGHT_UNIT } from './format'
+import { chipsWithLastWeek, lastWeekLine } from './lastWeek'
 import { initialRowFields, isAsPrescribed, parseRowForm, prescribedRpe, type RowFields, type SetSave, switchMode } from './rowForm'
 import { stepWeight, WEIGHT_STEP, weightValue } from './setForm'
 import { useSwipeToClose } from './swipeToClose'
@@ -78,6 +79,7 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory
   const weightInputId = useId()
   const weightLabelId = useId()
   const recent = useRecentWeights(exercise.exerciseId)
+  const chips = chipsWithLastWeek(recent, exercise.lastWeek) // last week's marked, and always there (#109)
   const lastWeight = recent?.find((w): w is number => typeof w === 'number') ?? null // most recent first
   const [activeSet, setActiveSet] = useState(0)
   const perSet = fields.mode === 'each'
@@ -152,6 +154,8 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory
               </button>
             )}
           </div>
+          {/* What was done on this row last week (#109): in view while today's weight is chosen */}
+          {exercise.lastWeek && <p className="weight-picker__last-week">{lastWeekLine(exercise.lastWeek)}</p>}
 
           {perSet ? (
             <div className="weight-picker__sets">
@@ -213,17 +217,26 @@ export function RowSheet({ exercise, dayRows, onSave, onSetTopSet, onSetCategory
             aria-label={perSet ? `Recent weights, for set ${activeSet + 1}` : 'Recent weights'}
             aria-busy={recent === null}
           >
-            {recent?.map((w) => (
-              <button
-                key={String(w)}
-                type="button"
-                className="weight-chip"
-                aria-pressed={isCurrent(w)} // highlights the chip that matches the field
-                onClick={() => setWeight(String(w))}
-              >
-                {w}
-              </button>
-            ))}
+            {chips?.chips.map((w) => {
+              const lastWeek = chips.lastWeek.has(String(w))
+              return (
+                <button
+                  key={String(w)}
+                  type="button"
+                  className={lastWeek ? 'weight-chip weight-chip--last-week' : 'weight-chip'}
+                  aria-pressed={isCurrent(w)} // highlights the chip that matches the field
+                  aria-label={lastWeek ? `${w}${typeof w === 'number' ? ` ${WEIGHT_UNIT}` : ''}, last week` : undefined}
+                  onClick={() => setWeight(String(w))}
+                >
+                  {w}
+                  {lastWeek && (
+                    <span className="weight-chip__tag" aria-hidden="true">
+                      last wk
+                    </span>
+                  )}
+                </button>
+              )
+            })}
             <button type="button" className="weight-chip weight-chip--new" onClick={addNew}>
               + Add new
             </button>

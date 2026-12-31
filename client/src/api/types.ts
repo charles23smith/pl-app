@@ -33,7 +33,12 @@ export type DayExercise = {
   sets: WorkoutSet[];
   sheet: SheetState | null; // null: not from a sheet (or imported before rows were written back)
   backdown: Backdown | null; // a row prescribed as a % off a top set ("2x6@-12%", #66); null otherwise
+  // The same row last week, per set as logged (#109); a set not done is null. null: nothing to show (week 1, a
+  // row new this week, nothing done on it last week).
+  lastWeek: (LastWeekSet | null)[] | null;
 };
+
+export type LastWeekSet = { weight: number | null; weightText: string | null; reps: number | null; rpe: number | null; rpeMax: number | null };
 
 // A backdown row's % and its top set (#66). The weights are worked out on the phone (today/backdown.ts).
 export type Backdown = {
