@@ -3,13 +3,14 @@ import { type Request, Router } from "express";
 import { z } from "zod";
 import type { GoogleSignInConfig } from "../auth/google.js";
 import { db } from "../db/index.js";
-import { exercises, programs } from "../db/schema.js";
+import { programs } from "../db/schema.js";
 import type { IsoDate } from "../domain/calendar.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
 import { isoDate, todayQuery } from "../schemas.js";
 import { googleAccessToken } from "../sheets/googleAccess.js";
-import { blockCalendar, buildPreview, type ProgramPreview } from "../sheets/preview.js";
+import { blockCalendar, type ProgramPreview } from "../sheets/preview.js";
+import { readTab } from "../sheets/readTab.js";
 import { resolveCategories } from "../sheets/importCategories.js";
 import { saveImport } from "../sheets/saveImport.js";
 import { defaultTab, type SheetsApi, visibleTabs } from "../sheets/sheetsApi.js";
@@ -116,15 +117,7 @@ export function sheetsRouter(config: GoogleSignInConfig | null, sheets: SheetsAp
     const user = currentUser(req);
 
     const accessToken = await googleAccessToken(config, user.id);
-    const spreadsheet = await sheets.getSpreadsheet(accessToken, parsed.data.spreadsheetId);
-    const tab = visibleTabs(spreadsheet.tabs).find((t) => t.id === parsed.data.tabId);
-    if (!tab) throw new HttpError(404, "That tab isn't in the spreadsheet any more. Choose the block again.");
-
-    const [values, saved] = await Promise.all([
-      sheets.getValues(accessToken, spreadsheet.id, tab.title),
-      db.select({ name: exercises.name, category: exercises.category }).from(exercises).where(eq(exercises.userId, user.id)),
-    ]);
-    const preview = buildPreview(values, new Map(saved.map((e) => [e.name.toLowerCase(), e.category])));
+    const { spreadsheet, tab, preview } = await readTab(sheets, accessToken, user.id, parsed.data.spreadsheetId, parsed.data.tabId);
     if (preview.weeks.length === 0) {
       throw new HttpError(422, `Nothing to import in "${tab.title}": ${preview.problems[0]?.message ?? "no weeks found."}`);
     }

@@ -85,6 +85,13 @@
       "when": 1797592659280,
       "tag": "0011_stacked_program_format",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798748044676,
+      "tag": "0012_program_weeks",
+      "breakpoints": true
     }
   ]
 }

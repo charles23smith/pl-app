@@ -151,6 +151,23 @@ export const programDays = pgTable(
   ],
 );
 
+// Each week's heading in the sheet (#108): "Week 4" in cell M1. Kept so new weeks added to the tab later can
+// be told apart from weeks that moved: a week put in front shifts every heading, even when the weeks look
+// alike. Blocks imported before #108 have none (then only the rows' cells are compared).
+export const programWeeks = pgTable(
+  "program_weeks",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    programId: integer("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    week: integer("week").notNull(),
+    label: text("label").notNull(), // as written ("Week 4", "Deload"); a stacked week with none: "Week 2"
+    cell: text("cell").notNull(), // "M1"
+  },
+  (t) => [unique("program_weeks_program_week_unique").on(t.programId, t.week), check("program_weeks_week_check", sql`${t.week} >= 1`)],
+);
+
 // Join table: links days and exercises (many-to-many) and stores each exercise's position in the day.
 export const dayExercises = pgTable(
   "day_exercises",

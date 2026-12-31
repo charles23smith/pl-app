@@ -41,7 +41,8 @@ export const daysRouter = Router();
 // `place` ({ week, day } counted from the start date, which is Week 1 · Day 1, in 7-day weeks; null without a
 // date or before the start) and `dayOfWeek` (its place in the sheet's week, rest days included). `program`
 // says when the block starts: { id, startsOn, startWeekday ("Wednesday": the sheet's first day; null: the
-// block can't have dates), suggestedStartsOn }.
+// block can't have dates), suggestedStartsOn, fromSheet (imported from a sheet: its tab can be checked for
+// new weeks, #108), weeks (how many the block has) }.
 // Pass ?today=2026-12-15 (the phone's date) to get a suggested start date for a block that has none.
 
 // GET /days/today
@@ -79,7 +80,7 @@ daysRouter.get("/:id", async (req, res) => {
   const { today } = todayQuery.parse(req.query);
   // Ownership is part of the query: another user's day looks exactly like a missing one.
   const [owned] = await db
-    .select({ id: programs.id, startsOn: programs.startsOn })
+    .select({ id: programs.id, startsOn: programs.startsOn, spreadsheetId: programs.spreadsheetId })
     .from(programDays)
     .innerJoin(programs, eq(programs.id, programDays.programId))
     .where(and(eq(programDays.id, id), eq(programs.userId, currentUser(req).id)));
@@ -88,13 +89,13 @@ daysRouter.get("/:id", async (req, res) => {
   res.json(await dayResponse(id, await daySummaries(owned.id), owned, today));
 });
 
-type Program = { id: number; startsOn: IsoDate | null };
+type Program = { id: number; startsOn: IsoDate | null; spreadsheetId: string | null };
 
 // Current program = the user's most recently created one. Scoping by user id here is what keeps
 // every later query to this user's data (they only use ids that came from this program).
 async function currentProgram(userId: number): Promise<Program> {
   const [program] = await db
-    .select({ id: programs.id, startsOn: programs.startsOn })
+    .select({ id: programs.id, startsOn: programs.startsOn, spreadsheetId: programs.spreadsheetId })
     .from(programs)
     .where(eq(programs.userId, userId))
     .orderBy(desc(programs.createdAt), desc(programs.id))
@@ -149,6 +150,8 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
       startsOn: program.startsOn,
       startWeekday: layout.startWeekday === null ? null : weekdayName(layout.startWeekday),
       suggestedStartsOn: program.startsOn === null && today ? defaultStartDate(summaries, layout, today) : null,
+      fromSheet: program.spreadsheetId !== null, // its tab can be checked for new weeks (#108)
+      weeks: Math.max(...summaries.map((d) => d.week)), // how many weeks the block has
     },
   };
 
