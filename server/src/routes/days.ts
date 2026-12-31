@@ -15,6 +15,7 @@ import {
   weekdayName,
 } from "../domain/calendar.js";
 import { backdownOf } from "../domain/backdown.js";
+import { type LastWeekRow, type LoggedSet, lastWeekSets } from "../domain/lastWeek.js";
 import { dayNeighbours, lastDay, pickToday } from "../domain/today.js";
 import { HttpError } from "../errors.js";
 import { currentUser } from "../middleware/requireAuth.js";
@@ -188,8 +189,60 @@ async function dayResponse(dayId: number, summaries: CalendarDay[], program: Pro
     .where(eq(programDays.id, dayId))
     .orderBy(asc(dayExercises.position), asc(sets.setNo));
 
-  return { ...toDayResponse(rows), ...where };
+  const day = toDayResponse(rows);
+  return { ...day, exercises: await withLastWeek(day, program.id), ...where };
 }
+
+// Each row gets `lastWeek` (#109): what was logged on the same row last week, per set (null: that set wasn't
+// done), or null when there's nothing to show (week 1, a row new this week, nothing done on it last week).
+// The same row: same exercise, same sets and reps (see domain/lastWeek.ts). One query for last week's matching
+// day. Week 1 doesn't look back into the previous block.
+async function withLastWeek(day: ReturnType<typeof toDayResponse>, programId: number) {
+  const none = day.exercises.map((e) => ({ ...e, lastWeek: null as (LoggedSet | null)[] | null }));
+  if (day.week <= 1 || day.day === null) return none;
+
+  const rows = await db
+    .select({
+      dayExerciseId: dayExercises.id,
+      exerciseId: dayExercises.exerciseId,
+      position: dayExercises.position,
+      setNo: sets.setNo,
+      targetReps: sets.targetReps,
+      targetRepsMax: sets.targetRepsMax,
+      weight: sets.weight,
+      weightText: sets.weightText,
+      reps: sets.reps,
+      rpe: sets.rpe,
+      rpeMax: sets.rpeMax,
+      completedAt: sets.completedAt,
+    })
+    .from(programDays)
+    .innerJoin(dayExercises, eq(dayExercises.dayId, programDays.id))
+    .innerJoin(sets, eq(sets.dayExerciseId, dayExercises.id))
+    .where(and(eq(programDays.programId, programId), eq(programDays.week, day.week - 1), eq(programDays.day, day.day)));
+
+  const byRow = new Map<number, LastWeekRow>();
+  for (const { completedAt, dayExerciseId, exerciseId, position, targetReps, targetRepsMax, ...set } of rows.sort((a, b) => a.setNo - b.setNo)) {
+    const row = byRow.get(dayExerciseId) ?? { dayExerciseId, exerciseId, position, scheme: [], sets: [] };
+    row.scheme.push(repsTarget(targetReps, targetRepsMax));
+    row.sets.push({ ...set, done: completedAt !== null });
+    byRow.set(dayExerciseId, row);
+  }
+  const found = lastWeekSets(
+    day.exercises.map((e) => ({
+      dayExerciseId: e.dayExerciseId,
+      exerciseId: e.exerciseId,
+      position: e.position,
+      setNos: e.sets.map((s) => s.setNo),
+      scheme: [...e.sets].sort((a, b) => a.setNo - b.setNo).map((s) => repsTarget(s.targetReps, s.targetRepsMax)),
+    })),
+    [...byRow.values()],
+  );
+  return none.map((e) => ({ ...e, lastWeek: found.get(e.dayExerciseId) ?? null }));
+}
+
+// A set's target reps as one string: "7", "8-10", or "" when the prescription has none
+const repsTarget = (reps: number | null, max: number | null) => (reps === null ? "" : max === null || max === reps ? String(reps) : `${reps}-${max}`);
 
 const dayColumns = {
   id: programDays.id,

@@ -15,6 +15,7 @@ const row = (name: string, category: Category, position: number): DayExercise =>
   sets: [],
   sheet: null,
   backdown: null,
+  lastWeek: null,
   categoryUnsure: false,
 })
 
