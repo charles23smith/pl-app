@@ -87,4 +87,6 @@ export type BlockCalendar = {
   startsOn: string | null; // the date of Week 1's first day; null: not set yet
   startWeekday: string | null; // "Wednesday"; null: the block's days don't name weekdays, so no dates
   suggestedStartsOn: string | null; // offered when startsOn is null
+  fromSheet: boolean; // imported from a sheet: its tab can be checked for the coach's new weeks (#108)
+  weeks: number; // how many weeks the block has
 };
